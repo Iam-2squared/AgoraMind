@@ -5,7 +5,8 @@ export function jstClock(now = new Date()) {
   return {day: shifted.slice(0,10), hour: Number(shifted.slice(11,13))};
 }
 export function validCode(code) { return typeof code === 'string' && /^[0-9][0-9A-Z]{3}$/.test(code); }
-export function chooseCandidates(rows, limit=10) {
+export const MAX_CANDIDATES = 100;
+export function chooseCandidates(rows, limit=MAX_CANDIDATES) {
   const seen = new Set();
   const eligible = screenCandidates(rows.filter(r=>r && validCode(r.code) && typeof r.name==='string' && r.name.trim())).eligible;
   return eligible.filter(r=>!seen.has(r.code) && seen.add(r.code)).slice(0,limit);
@@ -28,4 +29,20 @@ export function countPosts(posts, now) {
 }
 export function rankResults(rows) {
   return rows.filter(r=>r.status==='observed' && r.matched>0).sort((a,b)=>b.matched-a.matched||a.code.localeCompare(b.code));
+}
+
+export function failureReason(error) {
+  const m=String(error?.message||'');
+  if(/access restricted/i.test(m)) return 'ACCESS_RESTRICTED';
+  if(/safety check/i.test(m)) return 'SAFETY_CHECK';
+  if(/OpenAI request failed: (401|403)/.test(m)) return 'API_AUTH';
+  if(/OpenAI request failed: (429|402)/.test(m)) return 'API_LIMIT';
+  if(/OpenAI request failed/.test(m)) return 'API_ERROR';
+  if(/Source unavailable|Unexpected origin/i.test(m)) return 'SOURCE_UNAVAILABLE';
+  if(/budget/i.test(m)) return 'ACTION_LIMIT';
+  if(/No readable posts|No verifiable posts/i.test(m)) return 'NO_VERIFIED_POSTS';
+  if(/No observed candidates/i.test(m)) return 'NO_CANDIDATES';
+  if(/timeout|timed out/i.test(m)) return 'TIMEOUT';
+  if(error instanceof SyntaxError || /Invalid AI output|No screenshot|Incomplete AI response/i.test(m)) return 'READ_ERROR';
+  return 'OTHER';
 }
