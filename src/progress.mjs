@@ -14,3 +14,17 @@ export function scanDisplay(run) {
   }
   return {label:'検査失敗',detail:'本日の実行状態を確認してください',percent:null,mode:'error'};
 }
+
+export function scanCount(run) {
+  if (run?.status==='running') {
+    const p=run.progress;
+    if (!p || p.phase==='selecting' || !Number.isInteger(p.total) || p.total<0) return {count:'0 / —',unit:'銘柄 · 対象確定中'};
+    const completed=Math.max(0,Math.min(p.total,Number(p.completed)||0));
+    return {count:completed+' / '+p.total,unit:'銘柄'};
+  }
+  if (run?.status==='done' && run.result) {
+    const r=run.result;
+    return {count:Math.min(r.candidates,r.checked+r.failed)+' / '+r.candidates,unit:'銘柄'};
+  }
+  return {count:'',unit:''};
+}
