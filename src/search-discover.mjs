@@ -4,7 +4,7 @@ import {SEARCH_TERMS,ORIGIN,searchUrl,safeBoard,safeNext,matchCard,quoteHeader,w
 const MAX_PAGES=8;
 const MAX_RUNTIME_MS=8*60*1000;
 const blocked=e=>['ACCESS_RESTRICTED','TIME_BUDGET'].includes(e?.message);
-const safeReason=e=>['ACCESS_RESTRICTED','TIME_BUDGET','SOURCE_UNAVAILABLE','SEARCH_LAYOUT','SEARCH_PAGE_LIMIT','QUOTE_UNVERIFIED','SEARCH_ORDER','SEARCH_INCOMPLETE'].includes(e?.message)?e.message:'SOURCE_UNAVAILABLE';
+const safeReason=e=>e?.name==='TimeoutError'?'NAV_TIMEOUT':['ACCESS_RESTRICTED','TIME_BUDGET','SOURCE_UNAVAILABLE','SEARCH_LAYOUT','SEARCH_PAGE_LIMIT','QUOTE_UNVERIFIED','SEARCH_ORDER','SEARCH_INCOMPLETE'].includes(e?.message)?e.message:'SOURCE_UNAVAILABLE';
 
 // Only read the ordinary rendered search cards and the linked stock header.
 // Do not fetch hidden APIs, bypass restrictions, or retain raw comments.
@@ -12,6 +12,7 @@ export async function discoverBySearch(env,now,report=async()=>{}){
  const {start,end}=windowFor(now),deadline=Date.now()+MAX_RUNTIME_MS;
  const browser=await puppeteer.launch(env.BROWSER);
  const hits=new Map(), failures=[], rows=[];
+ const truncated=[];
  let completedSearches=0, pages=0, excludedLow=0, excludedOther=0, stopReason=null;
  try{
   const page=await browser.newPage();
@@ -20,7 +21,7 @@ export async function discoverBySearch(env,now,report=async()=>{}){
   page.on('request',req=>{
    try{
     const url=new URL(req.url());
-    if(req.method()!=='GET'||(req.isNavigationRequest()&&url.origin!==ORIGIN))return req.abort();
+    if(req.method()!=='GET'||(req.isNavigationRequest()&&url.origin!==ORIGIN)||['image','font','media'].includes(req.resourceType()))return req.abort();
     return req.continue();
    }catch{return req.abort();}
   });
@@ -32,7 +33,8 @@ export async function discoverBySearch(env,now,report=async()=>{}){
    if(r.status()>=400)throw Error('SOURCE_UNAVAILABLE');
    if(/アクセス制限|アクセスが集中|CAPTCHA|認証が必要|Access Denied|Just a moment/i.test(await page.title()))throw Error('ACCESS_RESTRICTED');
   }
-  await report({phase:'search',completed:0,total:SEARCH_TERMS.length,failed:0});
+  const reportSearch=async term=>report({phase:'search',completed:completedSearches,total:SEARCH_TERMS.length,failed:failures.length,limited:truncated.length,pages,found:hits.size,term,failures:[...failures]});
+  await reportSearch(null);
   for(const term of SEARCH_TERMS){
    if(stopReason)break;
    try{
@@ -77,18 +79,19 @@ export async function discoverBySearch(env,now,report=async()=>{}){
      if(!allValid||!data.latest)throw Error('SEARCH_ORDER');
      if(!data.range||data.range.first!==lastIndex+1||data.cards.length!==data.range.last-data.range.first+1)throw Error('SEARCH_INCOMPLETE');
      lastIndex=data.range.last;lastTime=previousTime;
+     await reportSearch(term);
      if(old||data.range.last===data.range.total){finished=true;break;}
      const next=safeNext(data.next,term,url);
      if(!next)throw Error('SEARCH_INCOMPLETE');
      url=next;
     }
-    if(!finished)throw Error('SEARCH_PAGE_LIMIT');
+    if(!finished)truncated.push({term,reason:'SEARCH_PAGE_LIMIT'});
    }catch(e){const reason=safeReason(e);failures.push({term,reason});if(blocked(e))stopReason=reason;}
    completedSearches++;
-   await report({phase:'search',completed:completedSearches,total:SEARCH_TERMS.length,failed:failures.length});
+   await reportSearch(term);
   }
   const candidates=[...hits.values()];
-  await report({phase:'boards',scanType:'search-index',completed:0,total:candidates.length,failed:0});
+  await report({phase:'boards',scanType:'search-index',completed:0,total:candidates.length,failed:0,limited:truncated.length,searchFailures:failures.length,ranked:[]});
   for(const hit of candidates){
    if(stopReason)break;
    try{
@@ -108,7 +111,7 @@ export async function discoverBySearch(env,now,report=async()=>{}){
      else rows.push({status:'observed',present:true,...q,url:ORIGIN+'/quote/'+q.code+'.T/forum',keywords:hit.keywords,evidenceAt:hit.evidenceAt});
     }
    }catch(e){const reason=safeReason(e);rows.push({status:'failed',reason});if(blocked(e))stopReason=reason;}
-   await report({phase:'boards',scanType:'search-index',completed:rows.length,total:candidates.length,failed:rows.filter(r=>r.status==='failed').length});
+   await report({phase:'boards',scanType:'search-index',completed:rows.length,total:candidates.length,failed:rows.filter(r=>r.status==='failed').length,limited:truncated.length,searchFailures:failures.length,ranked:rows.filter(r=>r.status==='observed').sort((a,b)=>a.code.localeCompare(b.code))});
   }
   const distinct=new Map();
   for(const r of rows.filter(r=>r.status==='observed')){
@@ -119,6 +122,6 @@ export async function discoverBySearch(env,now,report=async()=>{}){
   const ranked=[...distinct.values()].sort((a,b)=>a.code.localeCompare(b.code));
   const failed=rows.filter(r=>r.status==='failed').length;
   await report({phase:'saving',scanType:'search-index',completed:rows.length,total:candidates.length,failed});
-  return {mode:'presence',coverage:'search-index',windowStart:start,asOf:now,ranked,candidates:candidates.length,checked:rows.length-failed,failed,unattempted:candidates.length-rows.length,excludedLow,excludedOther,searchTerms:SEARCH_TERMS.length,searchCompleted:completedSearches,searchPages:pages,rankingFailures:failures,failures:rows.filter(r=>r.status==='failed').map(r=>({reason:r.reason})),stopReason,openaiCalls:0};
+  return {mode:'presence',coverage:'search-index',windowStart:start,asOf:now,ranked,candidates:candidates.length,checked:rows.length-failed,failed,unattempted:candidates.length-rows.length,excludedLow,excludedOther,searchTerms:SEARCH_TERMS.length,searchCompleted:completedSearches,searchPages:pages,rankingFailures:failures,truncated,failures:rows.filter(r=>r.status==='failed').map(r=>({reason:r.reason})),stopReason,openaiCalls:0};
  }finally{await browser.close();}
 }
