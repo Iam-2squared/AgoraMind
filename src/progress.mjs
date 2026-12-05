@@ -1,0 +1,16 @@
+export function scanDisplay(run) {
+  if (!run) return {label:'検査待機中',detail:'',percent:null,mode:'idle'};
+  if (run.status==='running') {
+    const p=run.progress;
+    if(!p || p.phase==='selecting' || !Number.isInteger(p.total) || p.total<0) return {label:'銘柄確認中',detail:'対象銘柄を確認しています',percent:null,mode:'running'};
+    const completed=Math.max(0,Math.min(p.total,Number(p.completed)||0));
+    const percent=p.phase==='saving'||p.total===0?95:Math.round(10+85*completed/p.total);
+    return {label:p.phase==='saving'?'結果保存中':'検査中',detail:completed+' / '+p.total+' 銘柄'+(p.failed?'（取得失敗 '+p.failed+'）':''),percent,mode:'running'};
+  }
+  if(run.status==='done' && run.result) {
+    const r=run.result;
+    if(r.candidates>0 && r.checked===r.candidates && r.failed===0) return {label:'検査完了',detail:r.checked+' / '+r.candidates+' 銘柄',percent:100,mode:'done'};
+    return {label:r.checked>0?'検査終了（一部取得失敗）':'検査終了（集計対象なし）',detail:'確認 '+r.checked+' / '+r.candidates+' 銘柄・取得失敗 '+r.failed,percent:null,mode:'warning'};
+  }
+  return {label:'検査失敗',detail:'本日の実行状態を確認してください',percent:null,mode:'error'};
+}
