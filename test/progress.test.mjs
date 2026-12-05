@@ -23,13 +23,11 @@ test('page contains update button and accessible circular progress and valid scr
  const script=HTML.match(/<script>([\s\S]*?)<\/script>/)[1];
  assert.doesNotThrow(()=>new Function(script));
 });
-test('login is shown first, dashboard hidden until server authentication succeeds',()=>{
- assert.match(HTML,/id="login"/);
- assert.match(HTML,/id="dashboard" hidden/);
- assert.match(HTML,/id="login-form"/);
- assert.match(HTML,/sessionToken=key/);
- assert.match(HTML,/id="logout"/);
- assert.ok(!HTML.includes('午前9時前に1日1回'));
+test('dashboard opens immediately without login and update is same-origin',()=>{
+ assert.match(HTML,/id="dashboard">/);
+ assert.doesNotMatch(HTML,/id="login"|id="login-form"|id="logout"|sessionToken/);
+ assert.match(HTML,/X-AgoraMind-Run/);
+ assert.match(HTML,/refresh\(\);/);
 });
 
 test('ring shows actual stock counts, including unknown totals and failed attempts',()=>{
@@ -42,3 +40,5 @@ test('ring shows actual stock counts, including unknown totals and failed attemp
 });
 
 test('all keyword searches failing is a search error, not an empty result',()=>{const r={coverage:'search-index',searchCompleted:8,searchTerms:8,rankingFailures:Array.from({length:8},()=>({reason:'SEARCH_LAYOUT'})),ranked:[],checked:0,candidates:0,failed:0};assert.equal(scanDisplay({status:'done',result:r}).label,'検索失敗');});
+
+test('page limit is partial coverage, never 100 percent',()=>{const r={coverage:'search-index',searchCompleted:8,searchTerms:8,rankingFailures:[],truncated:[{term:'S高'}],ranked:[{code:'1234'}],checked:1,candidates:1,failed:0};assert.notEqual(scanDisplay({status:'done',result:r}).percent,100);});
