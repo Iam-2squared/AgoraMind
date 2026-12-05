@@ -10,7 +10,7 @@ export function scanDisplay(run) {
   if(run.status==='done' && run.result) {
     const r=run.result;
     if(r.candidates>0 && r.checked===r.candidates && r.failed===0) return {label:'検査完了',detail:r.checked+' / '+r.candidates+' 銘柄',percent:100,mode:'done'};
-    return {label:r.checked>0?'検査終了（一部取得失敗）':'検査終了（集計対象なし）',detail:'確認 '+r.checked+' / '+r.candidates+' 銘柄・取得失敗 '+r.failed,percent:null,mode:'warning'};
+    return {label:r.checked>0?'検査終了（一部取得失敗）':r.failed>0?'検査失敗（全銘柄取得不可）':'検査終了（集計対象なし）',detail:'確認 '+r.checked+' / '+r.candidates+' 銘柄・取得失敗 '+r.failed,percent:null,mode:'warning'};
   }
   return {label:'検査失敗',detail:'本日の実行状態を確認してください',percent:null,mode:'error'};
 }
