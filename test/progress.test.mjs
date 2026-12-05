@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {scanDisplay} from '../src/progress.mjs';
+import {scanDisplay,scanCount} from '../src/progress.mjs';
 import {HTML} from '../src/ui.mjs';
 test('unknown candidate count is indeterminate',()=>{
  const s=scanDisplay({status:'running',progress:{phase:'selecting',total:null}});
@@ -30,4 +30,13 @@ test('login is shown first, dashboard hidden until server authentication succeed
  assert.match(HTML,/sessionToken=key/);
  assert.match(HTML,/id="logout"/);
  assert.ok(!HTML.includes('午前9時前に1日1回'));
+});
+
+test('ring shows actual stock counts, including unknown totals and failed attempts',()=>{
+ assert.deepEqual(scanCount({status:'running',progress:{phase:'selecting',total:null}}),{count:'0 / —',unit:'銘柄 · 対象確定中'});
+ assert.equal(scanCount({status:'running',progress:{phase:'boards',completed:2,total:5,failed:2}}).count,'2 / 5');
+ assert.equal(scanCount({status:'done',result:{checked:4,candidates:5,failed:1}}).count,'5 / 5');
+ assert.equal(scanCount({status:'failed'}).count,'');
+ assert.match(HTML,/id="ring-unit"/);
+ assert.match(HTML,/id="ring-percent"/);
 });
