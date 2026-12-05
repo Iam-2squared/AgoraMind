@@ -1,5 +1,5 @@
 import { screenCandidates } from './screening.mjs';
-export const KEYWORDS = ['スト高','ストップ高','ロケット','🚀'];
+export const KEYWORDS = ['スト高','ストップ高','S高','ロケット','🚀'];
 export function jstClock(now = new Date()) {
   const shifted = new Date(now.getTime()+9*3600000).toISOString();
   return {day: shifted.slice(0,10), hour: Number(shifted.slice(11,13))};
@@ -21,7 +21,7 @@ export function countPosts(posts, now) {
     const time=Date.parse(p.time);
     if(time<start || time>end || seen.has(p.id)) continue;
     seen.add(p.id); inspected++;
-    const found=KEYWORDS.filter(k=>p.text.includes(k));
+    const found=KEYWORDS.filter(k=>p.text.normalize('NFKC').toUpperCase().includes(k));
     if(found.length) matched++;
     for(const k of found) counts[k]++;
   }
@@ -73,7 +73,7 @@ export function detectPresence(result,start,end){
  const timestamp=v=>typeof v==='string'&&/(?:Z|[+-][0-9]{2}:[0-9]{2})$/.test(v)?Date.parse(v):NaN;
  const p=result.evidence;
  if(p&&typeof p.id==='string'&&p.id.trim()&&typeof p.text==='string'){
-  const t=timestamp(p.time),keywords=KEYWORDS.filter(k=>p.text.includes(k));
+  const t=timestamp(p.time),keywords=KEYWORDS.filter(k=>p.text.normalize('NFKC').toUpperCase().includes(k));
   if(t>=from&&t<=to&&keywords.length)return {status:'observed',present:true,keywords,evidenceAt:new Date(t).toISOString()};
  }
  if(result.evidence)throw new Error('Invalid AI output: unverified evidence');
