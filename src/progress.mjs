@@ -10,6 +10,7 @@ export function scanDisplay(run) {
   }
   if(run.status==='done' && run.result) {
     const r=run.result;
+    if(r.coverage==='search-index' && r.rankingFailures?.length && r.ranked.length===0 && r.checked===0) return {label:'検索失敗',detail:'検索結果を確認できませんでした（該当なしではありません）',percent:null,mode:'error'};
     if(r.coverage==='search-index' && r.searchCompleted===r.searchTerms && !r.rankingFailures?.length && !r.unattempted && !r.failed && r.checked===r.candidates) return {label:'検索完了',detail:'確認 '+r.checked+' / '+r.candidates+' 候補・該当 '+r.ranked.length+' 銘柄',percent:100,mode:'done'};
     if(r.coverage!=='search-index' && r.candidates>0 && r.checked===r.candidates && r.failed===0 && !r.unattempted && !r.rankingFailures?.length) return {label:'検査完了',detail:r.checked+' / '+r.candidates+' 銘柄',percent:100,mode:'done'};
     return {label:r.checked>0?'検査終了（一部取得失敗）':r.failed>0||r.unattempted>0?'検査失敗（正常取得なし）':'検査終了（集計対象なし）',detail:'確認 '+r.checked+' / '+r.candidates+' 銘柄・取得失敗 '+r.failed+(r.unattempted?'・未検査 '+r.unattempted:'')+(r.rankingFailures?.length?'・候補取得失敗あり':''),percent:null,mode:'warning'};
