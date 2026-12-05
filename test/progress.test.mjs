@@ -40,3 +40,5 @@ test('ring shows actual stock counts, including unknown totals and failed attemp
  assert.match(HTML,/id="ring-unit"/);
  assert.match(HTML,/id="ring-percent"/);
 });
+
+test('all keyword searches failing is a search error, not an empty result',()=>{const r={coverage:'search-index',searchCompleted:8,searchTerms:8,rankingFailures:Array.from({length:8},()=>({reason:'SEARCH_LAYOUT'})),ranked:[],checked:0,candidates:0,failed:0};assert.equal(scanDisplay({status:'done',result:r}).label,'検索失敗');});
