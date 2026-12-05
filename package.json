@@ -3,12 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "build": "cf build",
+    "deploy": "cf deploy"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18.0"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^1.1.0"
+  },
+  "devDependencies": {
+    "cf": "latest"
   }
 }
