@@ -36,7 +36,7 @@ export async function discoverBySearch(env,now,report=async()=>{}){
   for(const term of SEARCH_TERMS){
    if(stopReason)break;
    try{
-    let url=searchUrl(term), finished=false;
+    let url=searchUrl(term), finished=false, lastTime=Infinity,lastIndex=0;
     const visited=new Set();
     for(let i=0;i<MAX_PAGES;i++){
      if(visited.has(url))throw Error('SEARCH_INCOMPLETE');
@@ -44,36 +44,24 @@ export async function discoverBySearch(env,now,report=async()=>{}){
      const data=await page.evaluate(()=>{
       const text=document.body?.innerText||'';
       const title=document.title||'';
-      const boardPattern=/^\/cm\/message\/[0-9]+\/[a-zA-Z0-9]+\/?$/;
-      const postPattern=/^\/cm\/message\/[0-9]+\/[a-zA-Z0-9]+\/[0-9]+\/?$/;
-      const stamp=/\b\d{4}\/\d{1,2}\/\d{1,2}[ \t]+\d{1,2}:\d{2}(?::\d{2})?\b/;
-      const cards=[];
-      for(const heading of document.querySelectorAll('h2,h3')){
-       const a=heading.querySelector('a[href]');
-       if(!a||!postPattern.test(a.pathname))continue;
-       let node=heading.parentElement;
-       for(let depth=0;node&&depth<7;depth++,node=node.parentElement){
-        if(node.querySelectorAll('h2,h3').length!==1)break;
-        const board=[...node.querySelectorAll('a[href]')].find(x=>boardPattern.test(x.pathname)&&a.pathname.startsWith(x.pathname.replace(/\/$/,'')+'/'));
-        const raw=node.innerText||'';
-        const m=raw.match(stamp);
-        if(board&&m){
-         const body=raw.slice(m.index+m[0].length).trim();
-         cards.push({board:board.href,time:m[0],body});
-         break;
-        }
-       }
-      }
+      const cards=[...document.querySelectorAll('.cCommentList li.commentBox')].map(node=>{
+       const post=node.querySelector('.commentTitleArea a[href]');
+       const board=[...node.querySelectorAll('.breadcrumbs a[href]')].find(a=>post&&a.origin===location.origin&&a.pathname===post.pathname);
+       const validPost=post&&post.origin===location.origin&&/^\d+$/.test(new URL(post.href).searchParams.get('comment')||'');
+       const time=node.querySelector('.postDate')?.textContent.trim();
+       const body=[...node.querySelectorAll('.hideDetail .detail p')].map(p=>p.textContent).join('\n');
+       return {board:validPost?board?.href:null,time,body};
+      });
       const range=text.match(/([\d,]+)\s*件中\s*([\d,]+)\s*件\s*[-－–〜～]\s*([\d,]+)\s*件を表示/);
       const num=x=>Number(x.replaceAll(',',''));
-      const next=[...document.querySelectorAll('a[href]')].find(a=>/^(?:次へ|次のページ|次ページ|次の\d+件|次|›|»)$/.test(a.innerText.trim())||a.rel==='next');
-      const latest=text.includes('最新の投稿順')&&![...document.querySelectorAll('a[href]')].some(a=>a.innerText.trim()==='最新の投稿順');
+      const next=document.querySelector('#botnav .btnNext a[href], #topnav .btnNext a[href]');
+      const latest=[...document.querySelectorAll('.cSortNav li.bold')].some(a=>a.textContent.trim()==='最新の投稿順');
       return {cards,next:next?.href||null,latest,valid:/コメント検索結果/.test(title),zero:/検索結果がありません|該当する(?:コメント|投稿)がありません|0件中|0件の検索結果/.test(text),range:range?{total:num(range[1]),first:num(range[2]),last:num(range[3])}:null};
      });
      if(!data.valid)throw Error('SEARCH_LAYOUT');
      if(data.zero&&!data.cards.length){finished=true;break;}
      if(!data.cards.length)throw Error('SEARCH_LAYOUT');
-     let allValid=true,old=false,previousTime=Infinity;
+     let allValid=true,old=false,previousTime=lastTime;
      for(const card of data.cards){
       const m=matchCard(card,start,end);
       if(!m.valid){allValid=false;continue;}
@@ -87,7 +75,8 @@ export async function discoverBySearch(env,now,report=async()=>{}){
       }
      }
      if(!allValid||!data.latest)throw Error('SEARCH_ORDER');
-     if(!data.range||data.cards.length!==data.range.last-data.range.first+1)throw Error('SEARCH_INCOMPLETE');
+     if(!data.range||data.range.first!==lastIndex+1||data.cards.length!==data.range.last-data.range.first+1)throw Error('SEARCH_INCOMPLETE');
+     lastIndex=data.range.last;lastTime=previousTime;
      if(old||data.range.last===data.range.total){finished=true;break;}
      const next=safeNext(data.next,term,url);
      if(!next)throw Error('SEARCH_INCOMPLETE');
@@ -109,7 +98,7 @@ export async function discoverBySearch(env,now,report=async()=>{}){
      const heading=document.querySelector('h1');
      const text=document.body?.innerText||'';
      const cut=text.indexOf('このスレッドにコメントする');
-     return {name:heading?.innerText||'',links:[...document.querySelectorAll('a[href]')].map(a=>a.href).filter(u=>/\/quote\/[0-9][0-9A-Z]{3}\.T(?:$|[?#])/.test(u)),text:cut>=0?text.slice(0,cut):text.slice(0,1800)};
+     return {price:document.querySelector('.finance .stockChartDetail .stockPrice > p')?.textContent.trim()||'',name:heading?.innerText||'',links:[...document.querySelectorAll('a[href]')].map(a=>a.href).filter(u=>/\/quote\/[0-9][0-9A-Z]{3}\.T(?:$|[?#])/.test(u)),text:cut>=0?text.slice(0,cut):text.slice(0,1800)};
     });
     if(!h.links.length){throw Error('QUOTE_UNVERIFIED');}
     else{
