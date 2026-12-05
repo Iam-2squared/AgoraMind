@@ -13,6 +13,6 @@ jobs:
         with:
           node-version: '22'
       - run: node --test
-      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm install --no-audit --no-fund
       - run: node --check src/worker.mjs && node --check src/discover.mjs
       - run: npm run build
