@@ -1,7 +1,7 @@
 import puppeteer from '@cloudflare/puppeteer';
 import {bounded} from './checkpoints.mjs';
-import {ORIGIN,safeBoard} from './search-core.mjs';
-import {BATCH_PAGES,SCAN_MAX_MS,acceptSearch,acceptQuote,finishTerm,stop} from './scan-state.mjs';
+import {ORIGIN} from './search-core.mjs';
+import {BATCH_PAGES,SCAN_MAX_MS,acceptSearch,stop} from './scan-state.mjs';
 async function readSearch(page){
  return bounded(()=>page.evaluate(()=>{
       const text=document.body?.innerText||'';
@@ -21,20 +21,14 @@ async function readSearch(page){
       return {cards,next:next?.href||null,latest,valid:/コメント検索結果/.test(title),zero:/検索結果がありません|該当する(?:コメント|投稿)がありません|0件中|0件の検索結果/.test(text),range:range?{total:num(range[1]),first:num(range[2]),last:num(range[3])}:null};
      }));
 }
-async function readQuote(page){
- return bounded(()=>page.evaluate(()=>{
-     const heading=document.querySelector('h1');
-     const text=document.body?.innerText||'';
-     const cut=text.indexOf('このスレッドにコメントする');
-     return {price:document.querySelector('.finance .stockChartDetail .stockPrice > p')?.textContent.trim()||'',name:heading?.innerText||'',links:[...document.querySelectorAll('a[href]')].map(a=>a.href).filter(u=>/\/quote\/[0-9][0-9A-Z]{3}\.T(?:$|[?#])/.test(u)),text:cut>=0?text.slice(0,cut):text.slice(0,1800)};
-    }));
-}
 const reason=e=>['ACCESS_RESTRICTED','BROWSER_TIMEOUT','SOURCE_UNAVAILABLE','TIME_BUDGET'].includes(e?.message)?e.message:e?.name==='TimeoutError'?'NAV_TIMEOUT':'BROWSER_ERROR';
 export async function stepJob(env,j){
  const stepStart=Date.now();
  const overBudget=()=>j.activeMs+Date.now()-stepStart>=SCAN_MAX_MS;
+ // An older in-progress job may already have finished its four keyword searches.
+ if(j.phase==='boards'){j.phase='done';return j;}
+ if(j.phase==='done')return j;
  if(overBudget()){stop(j,'TIME_BUDGET');return j;}
- if(j.phase==='boards'&&j.cursor>=j.hits.length){j.phase='done';return j;}
  let browser,page;
  try{
   browser=await bounded(()=>j.session?puppeteer.connect(env.BROWSER,j.session):puppeteer.launch(env.BROWSER));
@@ -51,18 +45,16 @@ export async function stepJob(env,j){
   });
   for(let n=0;n<BATCH_PAGES&&j.phase!=='done';n++){
    if(overBudget()){stop(j,'TIME_BUDGET');break;}
-   if(j.phase==='boards'&&j.cursor>=j.hits.length){j.phase='done';break;}
-   const url=j.phase==='search'?j.url:safeBoard(j.hits[j.cursor].board);
+   const url=j.url;
    if(!url||new URL(url).origin!==ORIGIN){stop(j,'SOURCE_UNAVAILABLE');break;}
    const r=await bounded(()=>page.goto(url,{waitUntil:'domcontentloaded',timeout:18000}));
    if(!r)throw Error('SOURCE_UNAVAILABLE');
    if([401,403,429].includes(r.status())||new URL(page.url()).origin!==ORIGIN)throw Error('ACCESS_RESTRICTED');
    if(r.status()>=400)throw Error('SOURCE_UNAVAILABLE');
    if(/アクセス制限|アクセスが集中|CAPTCHA|認証が必要|Access Denied|Just a moment/i.test(await bounded(()=>page.title())))throw Error('ACCESS_RESTRICTED');
-   if(j.phase==='search')acceptSearch(j,await readSearch(page));else acceptQuote(j,await readQuote(page));
+   acceptSearch(j,await readSearch(page));
    if(Date.now()-stepStart>10000)break;
   }
-  if(j.phase==='boards'&&j.cursor>=j.hits.length)j.phase='done';
  }catch(e){stop(j,reason(e));}
  finally{
   if(browser){

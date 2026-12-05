@@ -19,6 +19,6 @@ test('browser operation is bounded',async()=>{
 });
 test('unverified candidates use a separate section',()=>{
  assert.match(HTML,/id="pending-section" hidden/);
- assert.match(HTML,/株価未確認/);
+ assert.match(HTML,/株価・銘柄種別の追加確認は行いません/);
  assert.match(HTML,/renderPending/);
 });

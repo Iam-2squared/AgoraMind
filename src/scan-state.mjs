@@ -1,4 +1,4 @@
-import {SEARCH_TERMS,searchUrl,safeNext,matchCard,quoteHeader,windowFor,ORIGIN} from './search-core.mjs';
+import {SEARCH_TERMS,searchUrl,safeNext,matchCard,windowFor} from './search-core.mjs';
 export const MAX_PAGES=16, BATCH_PAGES=3, SCAN_MAX_MS=8*60*1000, LEASE_MS=180000, PAUSE_MS=60000;
 export function newJob(now){
  const {start,end}=windowFor(now);
@@ -8,7 +8,7 @@ export function finishTerm(j,reason=null){
  if(reason)j.failures.push({term:SEARCH_TERMS[j.term],reason});
  j.term++;j.page=0;j.lastIndex=0;j.lastTime=null;j.ordered=true;
  j.url=j.term<SEARCH_TERMS.length?searchUrl(SEARCH_TERMS[j.term]):null;
- if(!j.url)j.phase='boards';
+ if(!j.url)j.phase='done';
 }
 export function acceptSearch(j,data){
  const term=SEARCH_TERMS[j.term];
@@ -43,41 +43,28 @@ export function acceptSearch(j,data){
  if(!next){finishTerm(j,'SEARCH_INCOMPLETE');return;}
  j.url=next;
 }
-export function acceptQuote(j,h){
- const hit=j.hits[j.cursor];
- const q=quoteHeader(h);
- if(!q)j.rows.push({status:'failed',reason:'QUOTE_UNVERIFIED'});
- else if(q.priceJpy<=100)j.rows.push({status:'excluded'});
- else j.rows.push({status:'observed',present:true,...q,url:ORIGIN+'/quote/'+q.code+'.T/forum',keywords:hit.keywords,evidenceAt:hit.evidenceAt,postKeys:hit.postIds.map(id=>hit.board+'?comment='+id),matched:hit.matched});
- j.cursor++;
- if(j.cursor>=j.hits.length)j.phase='done';
-}
+// The search card itself supplies the board name, link and matching post IDs.
+ // No second per-stock navigation, price lookup or price threshold.
 export function ranked(j){
- const by=new Map();
- for(const row of j.rows.filter(r=>r.status==='observed')){
-  const r={...row,keywords:[...row.keywords],postKeys:[...row.postKeys]},p=by.get(r.code);
-  if(!p)by.set(r.code,r);else{p.keywords=[...new Set([...p.keywords,...r.keywords])];if(r.evidenceAt>p.evidenceAt)p.evidenceAt=r.evidenceAt;p.postKeys=[...new Set([...p.postKeys,...r.postKeys])];p.matched=p.postKeys.length;}
- }
- return [...by.values()].map(({postKeys,...r})=>r).sort((a,b)=>b.matched-a.matched||a.code.localeCompare(b.code));
+ return j.hits.map(({postIds,board,name,keywords,evidenceAt,matched})=>({
+  board,url:board,name:name||'掲示板',keywords:[...keywords],evidenceAt,matched:postIds.length
+ })).sort((a,b)=>b.matched-a.matched||a.board.localeCompare(b.board));
 }
-function pending(j){return j.hits.slice(j.cursor).map(({postIds,...r})=>r).sort((a,b)=>b.matched-a.matched||a.board.localeCompare(b.board));}
 export function jobPaused(j,updatedAt,now=Date.now()){
  if(j?.version!==3)return false;
  if(j.lease)return now>j.lease;
  return now-Date.parse(updatedAt)>PAUSE_MS;
 }
 export function progress(j){
- const base={version:3,phase:j.phase==='search'?'search':'boards',scanType:'search-index',pages:j.pages,found:j.hits.length,limited:j.truncated.length,ranked:ranked(j),pending:pending(j),updatedAt:new Date().toISOString()};
- if(j.phase==='search')return {...base,completed:j.term,total:SEARCH_TERMS.length,failed:j.failures.length,term:SEARCH_TERMS[j.term],failures:j.failures};
- return {...base,completed:j.cursor,total:j.hits.length,failed:j.rows.filter(r=>r.status==='failed').length,searchFailures:j.failures.length};
+ return {version:3,phase:'search',scanType:'search-index',searchOnly:true,pages:j.pages,found:j.hits.length,limited:j.truncated.length,ranked:ranked(j),pending:[],updatedAt:new Date().toISOString(),completed:j.term,total:SEARCH_TERMS.length,failed:j.failures.length,term:SEARCH_TERMS[j.term],failures:j.failures};
 }
 export function result(j){
- const failed=j.rows.filter(r=>r.status==='failed').length;
- return {mode:'count',coverage:'search-index',windowStart:j.start,asOf:j.end,ranked:ranked(j),candidates:j.hits.length,checked:j.rows.length-failed,failed,unattempted:j.hits.length-j.cursor,excludedLow:j.rows.filter(r=>r.status==='excluded').length,excludedOther:0,searchTerms:SEARCH_TERMS.length,searchCompleted:j.term,searchPages:j.pages,rankingFailures:j.failures,truncated:j.truncated,failures:j.rows.filter(r=>r.status==='failed'),pending:pending(j),stopReason:j.stopReason,openaiCalls:0};
+ const matches=ranked(j);
+ return {mode:'count',coverage:'search-index',searchOnly:true,windowStart:j.start,asOf:j.end,ranked:matches,candidates:matches.length,checked:matches.length,failed:0,unattempted:0,excludedLow:0,excludedOther:0,searchTerms:SEARCH_TERMS.length,searchCompleted:j.term,searchPages:j.pages,rankingFailures:j.failures,truncated:j.truncated,failures:[],pending:[],stopReason:j.stopReason,openaiCalls:0};
 }
 export function stop(j,reason){
  j.stopReason=reason;
  if(j.phase==='search')j.failures.push({term:SEARCH_TERMS[j.term],reason});
- else j.failures.push({term:'株価確認',reason});
+ else j.failures.push({term:'検索',reason});
  j.phase='done';
 }

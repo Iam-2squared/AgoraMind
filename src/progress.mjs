@@ -5,12 +5,17 @@ export function scanDisplay(run) {
     const p=run.progress;
     if(!p || p.phase==='selecting' || !Number.isInteger(p.total) || p.total<0) return {label:'銘柄確認中',detail:'対象銘柄を確認しています',percent:null,mode:'running'};
     const completed=Math.max(0,Math.min(p.total,Number(p.completed)||0));
-    if(p.phase==='search')return {label:'キーワード検索中',detail:completed+' / '+p.total+' 検索語'+(p.pages?' / '+p.pages+'ページ':'')+(p.found?' / 候補 '+p.found:'')+(p.limited?' / 一部のみ '+p.limited:'')+(p.failed?' / 取得失敗 '+p.failed:''),percent:Math.round(40*completed/Math.max(p.total,1)),mode:'running'};
+    if(p.phase==='search')return {label:'キーワード検索中',detail:completed+' / '+p.total+' 検索語'+(p.pages?' / '+p.pages+'ページ':'')+(p.found?' / 候補 '+p.found:'')+(p.limited?' / 一部のみ '+p.limited:'')+(p.failed?' / 取得失敗 '+p.failed:''),percent:Math.round((p.searchOnly?99:40)*completed/Math.max(p.total,1)),mode:'running'};
     const percent=p.phase==='saving'||p.total===0?95:Math.round(p.scanType==='search-index'?40+55*completed/p.total:10+85*completed/p.total);
     return {label:p.phase==='saving'?'結果保存中':'検査中',detail:completed+' / '+p.total+' 銘柄'+(p.failed?'（取得失敗 '+p.failed+'）':''),percent,mode:'running'};
   }
   if(run.status==='done' && run.result) {
     const r=run.result;
+    if(r.searchOnly){
+      const partial=r.stopReason||r.rankingFailures?.length||r.truncated?.length||r.searchCompleted!==r.searchTerms;
+      if(partial)return {label:r.ranked.length?'検索終了（一部取得）':'検索結果未確認',detail:'該当 '+r.ranked.length+'件・取得範囲のみ',percent:null,mode:'warning'};
+      return {label:'検索完了',detail:'該当 '+r.ranked.length+'件',percent:100,mode:'done'};
+    }
     if(r.coverage==='search-index' && r.rankingFailures?.length && r.ranked.length===0 && r.checked===0) return {label:'検索失敗',detail:'検索結果を確認できませんでした（該当なしではありません）',percent:null,mode:'error'};
     if(r.coverage==='search-index' && r.searchCompleted===r.searchTerms && !r.rankingFailures?.length && !r.truncated?.length && !r.unattempted && !r.failed && r.checked===r.candidates) return {label:'検索完了',detail:'確認 '+r.checked+' / '+r.candidates+' 候補・該当 '+r.ranked.length+' 銘柄',percent:100,mode:'done'};
     if(r.coverage!=='search-index' && r.candidates>0 && r.checked===r.candidates && r.failed===0 && !r.unattempted && !r.rankingFailures?.length) return {label:'検査完了',detail:r.checked+' / '+r.candidates+' 銘柄',percent:100,mode:'done'};
@@ -28,6 +33,7 @@ export function scanCount(run) {
   }
   if (run?.status==='done' && run.result) {
     const r=run.result;
+    if(r.searchOnly)return {count:r.searchCompleted+' / '+r.searchTerms,unit:'検索語'};
     return {count:Math.min(r.candidates,r.checked+r.failed)+' / '+r.candidates,unit:r.coverage==='search-index'?'候補':'銘柄'};
   }
   return {count:'',unit:''};

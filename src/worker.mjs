@@ -41,6 +41,13 @@ export default {async fetch(request,env,ctx){
     if(row?.status==='running'){
       const saved=JSON.parse(row.result_json||'{}'),job=saved.job;
       const clock=now.getTime();
+      // Finish an already searched version-3 job without any further board requests.
+      // A currently executing lease is left alone; compare-and-swap protects newer progress.
+      if(job?.version===3&&job.phase==='boards'&&(!job.lease||clock>job.lease)){
+        job.phase='done';job.lease=null;job.session=null;
+        await env.DB.prepare("UPDATE daily_runs SET status='done',result_json=? WHERE day=? AND started_at=? AND status='running' AND result_json IS ?").bind(JSON.stringify(result(job)),row.day,row.started_at,row.result_json).run();
+        row=await latest();
+      }
       // Legacy scans cannot supply unique post IDs. Keep their saved candidates, not fabricated counts.
       if(job?.version!==3&&clock-Date.parse(row.started_at)>10*60*1000){
         await env.DB.prepare("UPDATE daily_runs SET status='failed' WHERE day=? AND started_at=? AND status='running' AND result_json IS ?").bind(row.day,row.started_at,row.result_json).run();
