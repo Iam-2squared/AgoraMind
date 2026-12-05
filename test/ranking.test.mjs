@@ -20,3 +20,5 @@ test('ranks observed matches only and resolves JST date',()=>{
  assert.deepEqual(rankResults([{code:'1',matched:2,status:'observed'},{code:'2',matched:9,status:'failed'},{code:'3',matched:5,status:'observed'}]).map(x=>x.code),['3','1']);
  assert.deepEqual(jstClock(new Date('2026-12-05T15:00:00Z')),{day:'2026-12-06',hour:0});
 });
+
+test('candidate limit covers up to 100 unique stocks and excludes low prices', async()=>{const {chooseCandidates, failureReason}=await import('../src/ranking.mjs'); const rows=Array.from({length:110},(_,i)=>({code:String(1000+i),name:'Stock '+i,priceJpy:101,priceVerified:true})); assert.equal(chooseCandidates(rows).length,100); assert.equal(chooseCandidates(rows.map(r=>({...r,priceJpy:100}))).length,0); assert.equal(failureReason(new Error('OpenAI request failed: 429')),'API_LIMIT'); assert.equal(failureReason(new Error('No verifiable posts in time window')),'NO_VERIFIED_POSTS');});
