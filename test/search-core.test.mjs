@@ -27,3 +27,5 @@ test('pagination cannot follow unrelated search or external URL',()=>{
  assert.equal(safeNext(searchUrl('S高'),'🚀',u),null);
  assert.equal(safeNext('https://example.com','🚀',u),null);
 });
+
+test('direct quote price selector takes precedence and rejects malformed values',()=>{const h={name:'架空株式会社【1234】の掲示板',links:['https://finance.yahoo.co.jp/quote/1234.T'],price:'449',text:'不明'};assert.equal(quoteHeader(h).priceJpy,449);assert.equal(quoteHeader({...h,price:'---'}),null);});
