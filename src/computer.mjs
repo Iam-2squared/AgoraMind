@@ -6,7 +6,7 @@ export async function observe({page,env,prompt,maxCalls=4,fetcher=fetch}) {
   for(let i=0;i<=maxCalls;i++) {
     const response=await fetcher('https://api.openai.com/v1/responses',{
       method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
-      body:JSON.stringify({model:env.OPENAI_MODEL||'gpt-5.6',instructions:SYSTEM,tools:[{type:'computer'}],input,...(previous?{previous_response_id:previous}:{}),max_output_tokens:5000}),
+      body:JSON.stringify({model:env.OPENAI_MODEL||'gpt-5.6-luna',instructions:SYSTEM,tools:[{type:'computer'}],input,...(previous?{previous_response_id:previous}:{}),max_output_tokens:5000}),
       signal:AbortSignal.timeout(45000)
     });
     if(!response.ok) throw new Error('OpenAI request failed: '+response.status);
