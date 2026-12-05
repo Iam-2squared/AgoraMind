@@ -4,13 +4,20 @@ export const HTML = `<!doctype html>
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10141b;color:#e9eff8}*{box-sizing:border-box}body{margin:0}main{max-width:720px;margin:auto;padding:32px 18px}h1{font-size:32px;letter-spacing:-1px;margin:0 0 4px}p{color:#a2b2c6;line-height:1.6;font-size:14px}input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #39495c}input{background:#18222e;width:100%;color:inherit}button{cursor:pointer;background:#70d9ee;color:#10202a;font-weight:700;flex:1}button.secondary{background:#1b2a39;color:#d2e1ef}button:disabled{opacity:.45;cursor:default}.actions{display:flex;gap:8px;margin-top:10px}.item{display:flex;gap:12px;align-items:center;background:#18222e;border:1px solid #27374a;margin:8px 0;padding:16px;border-radius:10px;color:inherit;text-decoration:none}.rank{color:#8fa3b8;width:30px}.name{flex:1;overflow-wrap:anywhere}.count{color:#70d9ee;font-size:24px;font-weight:700;white-space:nowrap}.meta{display:block;color:#a2b2c6;font-size:12px;margin-top:4px}h2{font-size:19px;margin-top:28px}#status{min-height:42px}small{color:#a2b2c6}
 .scan{display:grid;justify-items:center;gap:8px;padding:24px 12px 20px;margin-top:16px;border:1px solid #27374a;border-radius:14px;background:#151e29}.scan[hidden]{display:none}.ring{width:144px;height:144px;position:relative;display:grid;place-items:center}.ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:7}.track{stroke:#2c3a4c}.fill{stroke:#70d9ee;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .35s ease}.ring.indeterminate svg{animation:spin 1.4s linear infinite}.ring.indeterminate .fill{stroke-dashoffset:72!important}.ring.done .fill{stroke:#6ddbb0}.ring.warning .fill,.ring.error .fill{stroke:#e4ad6c}.ring-center{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums;z-index:1}.scan-label{font-size:18px;font-weight:700}.scan-detail{color:#a2b2c6;font-size:13px}.scan-label.done{color:#6ddbb0}@keyframes spin{to{transform:rotate(270deg)}}@media(prefers-reduced-motion:reduce){.ring.indeterminate svg{animation:none}.fill{transition:none}}
-</style></head><body><main><h1>AgoraMind</h1><p>🚀 スト高・ストップ高・🚀 の投稿が多い銘柄を探す</p><label for="token">アクセスキー</label><input type="password" id="token" autocomplete="off" placeholder="アプリ専用キー">
+
+[hidden]{display:none!important}.login{min-height:100dvh;display:grid;place-items:center;padding:24px}.login-card{width:min(100%,390px);background:#151e29;border:1px solid #27374a;border-radius:18px;padding:32px}.login-card h1{margin-bottom:8px}.login-card form{display:grid;gap:12px;margin-top:26px}.login-card label{font-size:14px;color:#c8d7e7}.login-card button{width:100%;margin-top:4px}.login-card p{margin:0}.login-error{min-height:24px;color:#f1b184!important}.header{display:flex;align-items:center;justify-content:space-between;gap:12px}.header button{flex:none;font-size:13px;padding:8px 12px}
+</style></head><body><section class="login" id="login"><div class="login-card"><h1>AgoraMind</h1><p>掲示板キーワード検査</p><form id="login-form"><label for="token">アクセスキー</label><input type="password" id="token" autocomplete="current-password" placeholder="アプリ専用キー" required><button id="login-button" type="submit">ログイン</button><p id="login-error" class="login-error" role="status"></p></form></div></section><main id="dashboard" hidden><div class="header"><h1>AgoraMind</h1><button id="logout" class="secondary">ログアウト</button></div><p>🚀 スト高・ストップ高・🚀 の投稿が多い銘柄を探す</p>
 <div class="actions"><button id="run">更新</button><button id="view" class="secondary">結果を確認</button></div>
 <section class="scan" id="scan" hidden aria-labelledby="scan-label"><div class="ring" id="ring" role="progressbar" aria-label="検査進捗" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="51"/><circle id="fill" class="fill" cx="60" cy="60" r="51" pathLength="100"/></svg><span class="ring-center" id="ring-center" aria-hidden="true"></span></div><div class="scan-label" id="scan-label" role="status"></div><div class="scan-detail" id="scan-detail"></div></section>
-<p id="status" role="status" aria-live="polite">日本時間の午前9時前に1日1回。株価100円以下は除外。</p>
+<p id="status" role="status" aria-live="polite">1日1回（日本時間）。株価100円以下は除外。</p>
 <h2>注目銘柄ランキング</h2><div id="list"></div><small>直近24時間の確認可能な投稿を集計。全投稿・全銘柄を網羅するものではありません。AIによる読み取り誤差があります。</small></main>
 <script>
 const el=id=>document.getElementById(id);
+let sessionToken='';
+let generation=0;
+function leave(){generation++;sessionToken='';el('dashboard').hidden=true;el('login').hidden=false;el('token').value='';el('login-error').textContent='';el('login-button').disabled=false;el('run').disabled=el('view').disabled=false;el('list').replaceChildren();showScan(null);el('token').focus();}
+el('login-form').onsubmit=async event=>{event.preventDefault();const key=el('token').value.trim();if(!key)return;el('login-button').disabled=true;el('login-error').textContent='認証中…';try{const response=await fetch('/api/today',{headers:{Authorization:'Bearer '+key},cache:'no-store'});const data=await response.json();if(!response.ok){el('login-error').textContent=response.status===401?'アクセスキーが正しくありません':data.error||'接続できませんでした';return;}sessionToken=key;el('token').value='';el('login-error').textContent='';el('login').hidden=true;el('dashboard').hidden=false;render(data);}catch{el('login-error').textContent='通信に失敗しました';}finally{el('login-button').disabled=false;}};
+el('logout').onclick=leave;
 const scanDisplay=${scanDisplay.toString()};
 function showScan(run){
  const s=scanDisplay(run);el('scan').hidden=s.mode==='idle';const ring=el('ring');
@@ -38,29 +45,32 @@ function render(data){
  });
 }
 async function request(path,method){
- if(!el('token').value){el('status').textContent='アクセスキーを入力してください';return;}
+ if(!sessionToken){leave();return;}
+ const currentGeneration=generation;
  el('run').disabled=el('view').disabled=true;el('list').replaceChildren();
- const token=el('token').value;const headers={Authorization:'Bearer '+token};
+ const headers={Authorization:'Bearer '+sessionToken};
  let active=true,timer;
  async function poll(){
-   try{const response=await fetch('/api/today',{headers,cache:'no-store'});const body=await response.json();if(active&&response.ok&&body.run)render(body);}catch{}
-   if(active)timer=setTimeout(poll,1500);
+   try{const response=await fetch('/api/today',{headers,cache:'no-store'});const body=await response.json();if(active&&currentGeneration===generation&&response.ok&&body.run)render(body);}catch{}
+   if(active&&currentGeneration===generation)timer=setTimeout(poll,1500);
  }
  if(method==='POST'){showScan({status:'running'});el('status').textContent='検査中';timer=setTimeout(poll,700);}else el('status').textContent='結果確認中';
  try{
    const response=await fetch(path,{method,headers,cache:'no-store'});const body=await response.json();
    active=false;clearTimeout(timer);
+   if(currentGeneration!==generation)return;
+   if(response.status===401){leave();el('login-error').textContent='再度ログインしてください';return;}
    if(!response.ok){
      el('status').textContent=body.error||'エラー';
      if(method==='POST') {
-       showScan({status:'failed'});
-       if(response.status===409){try{const check=await fetch('/api/today',{headers,cache:'no-store'});if(check.ok){const existing=await check.json();if(existing.run)render(existing);}}catch{}}
+       showScan(response.status===409||response.status===503?null:{status:'failed'});
+       if(response.status===409){try{const check=await fetch('/api/today',{headers,cache:'no-store'});if(check.ok){const existing=await check.json();if(currentGeneration===generation&&existing.run)render(existing);}}catch{}}
      }
      return;
    }
    render(body);
- }catch{active=false;clearTimeout(timer);showScan({status:'failed'});el('status').textContent='通信が切断されました。結果確認から実行状態を確認してください。';}
- finally{active=false;clearTimeout(timer);el('run').disabled=el('view').disabled=false;}
+ }catch{active=false;clearTimeout(timer);if(currentGeneration===generation){showScan(null);el('status').textContent='通信が切断されました。結果確認から実行状態を確認してください。';}}
+ finally{active=false;clearTimeout(timer);if(currentGeneration===generation)el('run').disabled=el('view').disabled=false;}
 }
 el('run').onclick=()=>request('/api/run','POST');el('view').onclick=()=>request('/api/today','GET');
 </script></body></html>`;
