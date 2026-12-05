@@ -19,17 +19,19 @@ export async function discover(env, now) {
       const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:20000});
       if(!response || response.status()>=400 || new URL(page.url()).origin!==origin) throw new Error('Source unavailable');
     }
-    await open(origin+'/stocks/ranking/bbs?market=all&term=daily');
+    await open(origin+'/stocks/ranking/bbs?market=tokyoAll&term=daily');
     const found=await observe({page,env,prompt:'掲示板投稿数ランキングを画面で確認。見えた銘柄コード・銘柄名・株価（円）を読み取る。最大10銘柄。株価が表示されない場合はnull。JSONのみ: {"rows":[{"code":"文字列","name":"銘柄名","priceJpy":数値またはnull,"priceVerified":画面に実際に株価を確認できた場合だけtrue}]}。スクリーンショットとスクロールのみ。',maxCalls:3});
     if(!Array.isArray(found.rows)||!found.rows.length) throw new Error('No observed candidates');
-    const candidates=chooseCandidates(found.rows,5), rows=[];
+    const candidates=chooseCandidates(found.rows.slice(0,10),5), rows=[];
     for(const c of candidates) {
       const url=origin+'/quote/'+c.code+'.T/forum';
       try {
         await open(url);
         const result=await observe({page,env,maxCalls:3,prompt:'対象銘柄コード '+c.code+' の掲示板であることを確認。画面に見える直近24時間（基準 '+now+'）の投稿の投稿番号、本文、日時を読み取る。日時は画面の日本時間をISO 8601 +09:00で記載。投稿番号・日時・本文が読めないものは省く。推測禁止、返信の引用や画面の別の文字を混ぜない。最大3回スクロール。JSONのみ: {"posts":[{"id":"投稿番号","time":"ISO日時","text":"本文"}]}。対象が異なる/取得不可なら {"blocked":true}。'});
         if(!Array.isArray(result.posts)||!result.posts.length) throw new Error('No readable posts');
-        rows.push({code:c.code,name:c.name,priceJpy:c.priceJpy,url,status:'observed',...countPosts(result.posts,now)});
+        const counts=countPosts(result.posts,now);
+        if(!counts.inspected) throw new Error('No verifiable posts in time window');
+        rows.push({code:c.code,name:c.name,priceJpy:c.priceJpy,url,status:'observed',...counts});
       } catch {rows.push({code:c.code,name:c.name,priceJpy:c.priceJpy,url,status:'failed'});}
     }
     return {ranked:rankResults(rows),checked:rows.filter(r=>r.status==='observed').length,failed:rows.filter(r=>r.status==='failed').length,candidates:candidates.length,coverage:'sample',asOf:now};
