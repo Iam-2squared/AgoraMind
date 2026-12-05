@@ -1,16 +1,6 @@
 import {deflateSync} from 'node:zlib';
 import {writeFileSync} from 'node:fs';
-const segments=[
- [[26,28],[74,28]],[[74,28],[74,64]],[[74,64],[49,64]],[[49,64],[35,75]],[[35,75],[35,64]],[[35,64],[26,64]],[[26,64],[26,28]],
- [[36,54],[46,44]],[[46,44],[54,50]],[[54,50],[65,38]],[[55,38],[65,38]],[[65,38],[65,48]]
-];
-function onStroke(x,y){
- for(const [[ax,ay],[bx,by]] of segments){
-  const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));
-  if((x-ax-t*dx)**2+(y-ay-t*dy)**2<=6.25)return true;
- }
- return false;
-}
+import {pixel} from '../src/icon-design.mjs';
 function crc32(bytes){
  let c=0xffffffff;
  for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}
@@ -24,12 +14,15 @@ const cache=new Map();
 function iconPng(size){
  if(![180,192,512].includes(size))throw Error('invalid icon size');
  if(cache.has(size))return cache.get(size);
- const raw=Buffer.alloc(size*(1+size*3)),bg=[16,20,27],fg=[112,217,238];
+ const raw=Buffer.alloc(size*(1+size*3));
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-  let coverage=0;
-  for(const oy of [.25,.75])for(const ox of [.25,.75])if(onStroke((x+ox)*100/size,(y+oy)*100/size))coverage+=.25;
+  const sum=[0,0,0];
+  for(const oy of [.25,.75])for(const ox of [.25,.75]){
+   const v=pixel((x+ox)*100/size,(y+oy)*100/size);
+   for(let c=0;c<3;c++)sum[c]+=v[c];
+  }
   const i=y*(size*3+1)+1+x*3;
-  for(let c=0;c<3;c++)raw[i+c]=Math.round(bg[c]+coverage*(fg[c]-bg[c]));
+  for(let c=0;c<3;c++)raw[i+c]=Math.round(sum[c]/4);
  }
  const header=Buffer.alloc(13);header.writeUInt32BE(size,0);header.writeUInt32BE(size,4);header[8]=8;header[9]=2;
  const png=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
