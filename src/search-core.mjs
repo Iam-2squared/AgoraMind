@@ -31,7 +31,8 @@ export function quoteHeader(header){
  const raw=String(header?.text||'');
  // Old board header shows the displayed quote directly above the daily change and previous close.
  const p=raw.match(/(?:^|\n)[ \t]*([\d,]+(?:\.\d+)?)[ \t]*\n[ \t]*[+−\-±]?\s*[\d,.]+\s*\([+−\-±]?\s*[\d,.]+%\)[ \t]*\n[ \t]*前日終値/);
- const price=p?Number(p[1].replaceAll(',','')):NaN;
+ const displayed=String(header?.price||'').trim();
+ const price=displayed?(/^[\d,]+(?:\.\d+)?$/.test(displayed)?Number(displayed.replaceAll(',','')):NaN):p?Number(p[1].replaceAll(',','')):NaN;
  if(!Number.isFinite(price)||price<=0)return null;
  return {code,name:name.slice(0,codeMatch.index).trim(),priceJpy:price};
 }
