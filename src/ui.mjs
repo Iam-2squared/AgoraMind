@@ -33,13 +33,13 @@ function render(data){
  if(!data.run){el('status').textContent='本日の実行記録はありません';return;}
  const run=data.run;
  if(run.status!=='done'){const p=run.progress;el('status').textContent=(run.status==='running'?'検索中':'検索が中断しました')+(p?.term?' / 検索語: '+p.term:'')+(p?.found?' / 発見候補 '+p.found+'件':'')+(p?.failures?.length?' / 取得エラー: '+p.failures.map(f=>f.term+' '+(reasonLabel(f.reason))).join('、'):'')+(p?.updatedAt?' / 最終進捗 '+new Date(p.updatedAt).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'}):'');if(p?.ranked?.length)renderStocks(p.ranked);renderPending(p?.pending||[]);return;}
- const r=run.result; if(r.mode!=='presence'||r.coverage!=='search-index'){el('status').textContent='旧方式の検査結果です。次回更新から前営業日大引け以降の新方式が適用されます。';list.textContent='旧方式の集計結果は非表示です。';return;}el('status').textContent='調査時刻: '+new Date(r.asOf).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+' / 確認 '+r.checked+'候補 / 取得失敗 '+r.failed+'候補 / 対象 '+r.candidates+'候補 / 該当 '+r.ranked.length+'銘柄 / 低位株除外 '+r.excludedLow+'件 / OpenAI API '+r.openaiCalls+'回 / 開始 '+new Date(r.windowStart).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+(r.unattempted?' / 未検査 '+r.unattempted+'候補':'')+(r.rankingFailures?.length?' / 候補取得失敗あり':'')+(r.truncated?.length?' / 検索ページ上限 '+r.truncated.length+'語（部分結果）':'');
- if(r.failures?.length||r.rankingFailures?.length){const reasonLabels={ACCESS_RESTRICTED:'アクセス制限',SAFETY_CHECK:'安全確認',API_AUTH:'API認証',API_LIMIT:'API利用制限',API_ERROR:'API応答エラー',BROWSER_TIMEOUT:'ブラウザ処理時間超過',NAV_TIMEOUT:'ページ取得時間超過',SOURCE_UNAVAILABLE:'ページ取得不可',ACTION_LIMIT:'操作上限',SEARCH_LAYOUT:'検索画面の形式未確認',SEARCH_PAGE_LIMIT:'検索ページ上限',QUOTE_UNVERIFIED:'銘柄・株価未確認',TIME_BUDGET:'処理時間上限',SEARCH_ORDER:'検索順序未確認',SEARCH_INCOMPLETE:'検索結果の一部未確認',INCOMPLETE_WINDOW:'期間全体を確認できない',NO_VERIFIED_POSTS:'期間内の投稿を確認できない',NO_CANDIDATES:'候補取得不可',TIMEOUT:'時間超過',READ_ERROR:'読み取りエラー',OTHER:'その他'};const counts={};for(const f of [...(r.failures||[]),...(r.rankingFailures||[])])counts[f.reason]=(counts[f.reason]||0)+1;el('status').textContent+=' / 失敗内訳: '+Object.entries(counts).map(([k,v])=>(reasonLabels[k]||'その他')+' '+v+'件').join('、');}
+ const r=run.result; if(r.mode!=='presence'||r.coverage!=='search-index'){el('status').textContent='旧方式の検査結果です。次回更新から前営業日大引け以降の新方式が適用されます。';list.textContent='旧方式の集計結果は非表示です。';return;}el('status').textContent='調査時刻: '+new Date(r.asOf).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+' / 確認 '+r.checked+'候補 / 取得失敗 '+r.failed+'候補 / 対象 '+r.candidates+'候補 / 該当 '+r.ranked.length+'銘柄 / 低位株除外 '+r.excludedLow+'件 / OpenAI API '+r.openaiCalls+'回 / 開始 '+new Date(r.windowStart).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+(r.unattempted?' / 未検査 '+r.unattempted+'候補':'')+(r.rankingFailures?.length?' / 候補取得失敗あり':'')+(r.truncated?.length?' / 検索ページ上限 '+r.truncated.length+'語（部分結果）':'')+(r.stopReason?' / 中断: '+reasonLabel(r.stopReason):'');
+ if(r.failures?.length||r.rankingFailures?.length){const reasonLabels={ACCESS_RESTRICTED:'アクセス制限',SAFETY_CHECK:'安全確認',API_AUTH:'API認証',API_LIMIT:'API利用制限',API_ERROR:'API応答エラー',SCAN_INTERRUPTED:'処理中断',BROWSER_ERROR:'ブラウザ接続エラー',BROWSER_TIMEOUT:'ブラウザ処理時間超過',NAV_TIMEOUT:'ページ取得時間超過',SOURCE_UNAVAILABLE:'ページ取得不可',ACTION_LIMIT:'操作上限',SEARCH_LAYOUT:'検索画面の形式未確認',SEARCH_PAGE_LIMIT:'検索ページ上限',QUOTE_UNVERIFIED:'銘柄・株価未確認',TIME_BUDGET:'処理時間上限',SEARCH_ORDER:'検索順序未確認',SEARCH_INCOMPLETE:'検索結果の一部未確認',INCOMPLETE_WINDOW:'期間全体を確認できない',NO_VERIFIED_POSTS:'期間内の投稿を確認できない',NO_CANDIDATES:'候補取得不可',TIMEOUT:'時間超過',READ_ERROR:'読み取りエラー',OTHER:'その他'};const counts={};for(const f of [...(r.failures||[]),...(r.rankingFailures||[])])counts[f.reason]=(counts[f.reason]||0)+1;el('status').textContent+=' / 失敗内訳: '+Object.entries(counts).map(([k,v])=>(reasonLabels[k]||'その他')+' '+v+'件').join('、');}
  renderPending(r.pending||[]);
  if(!r.ranked.length){list.textContent=r.rankingFailures?.length||r.truncated?.length||r.failed||r.unattempted?'検索結果を十分に取得できませんでした。該当なしとは判定できません。':'検索結果内に該当する確認済み銘柄はありません。';return;}
  renderStocks(r.ranked);
 }
-function reasonLabel(reason){return ({SEARCH_LAYOUT:'画面形式',SEARCH_ORDER:'投稿順',SEARCH_INCOMPLETE:'ページ欠落',ACCESS_RESTRICTED:'アクセス制限',BROWSER_TIMEOUT:'ブラウザ時間超過',NAV_TIMEOUT:'時間超過',TIME_BUDGET:'処理時間上限',SOURCE_UNAVAILABLE:'ページ取得不可'})[reason]||reason;}
+function reasonLabel(reason){return ({SEARCH_LAYOUT:'画面形式',SEARCH_ORDER:'投稿順',SEARCH_INCOMPLETE:'ページ欠落',ACCESS_RESTRICTED:'アクセス制限',SCAN_INTERRUPTED:'処理中断',BROWSER_ERROR:'ブラウザ接続エラー',BROWSER_TIMEOUT:'ブラウザ時間超過',NAV_TIMEOUT:'時間超過',TIME_BUDGET:'処理時間上限',SOURCE_UNAVAILABLE:'ページ取得不可'})[reason]||reason;}
 function renderPending(items){
  const list=el('pending-list');list.replaceChildren();
  for(const item of items){
@@ -62,14 +62,21 @@ function renderStocks(stocks){
  a.append(rank,name,count);list.append(a);
  });
 }
-let timer=null,busy=false,generation=0;
+let timer=null,busy=false,generation=0,driving=false;
 function showLogin(message=''){
- generation++;clearTimeout(timer);busy=false;
+ generation++;clearTimeout(timer);busy=false;driving=false;
  el('dashboard').hidden=true;el('login').hidden=false;
  el('code').value='';el('login-error').textContent=message;el('login-button').disabled=false;
  el('list').replaceChildren();renderPending([]);showScan(null);
 }
 function showDashboard(){el('login').hidden=true;el('dashboard').hidden=false;}
+function schedule(run){
+ clearTimeout(timer);
+ if(run?.status==='running'){
+  // Continue the already-started manual scan, never start a new one automatically.
+  timer=setTimeout(run.progress?.version===2&&driving?advance:refresh,run.progress?.version===2&&driving?600:4000);
+ }
+}
 async function refresh(){
  const g=generation;
  try{
@@ -80,22 +87,38 @@ async function refresh(){
   if(!response.ok)throw Error(data.error||'接続エラー');
   showDashboard();render(data);
   el('run').disabled=data.run?.status==='running'||busy;
-  if(data.run?.status==='running'){timer=setTimeout(refresh,4000);}
+  if(data.run?.status==='running'&&data.run.progress?.version===2)driving=true;
+  schedule(data.run);
  }catch{if(g===generation){if(el('dashboard').hidden)showLogin('接続できません。再試行してください。');else el('status').textContent='状態確認に失敗しました。結果を確認してください。';}}
 }
-function poll(){clearTimeout(timer);timer=setTimeout(refresh,800);}
+async function advance(){
+ if(busy){timer=setTimeout(refresh,1500);return;}
+ const g=generation;busy=true;
+ try{
+  const response=await fetch('/api/step',{method:'POST',headers:{'X-AgoraMind-Run':'1'},cache:'no-store'});
+  const data=await response.json();
+  if(g!==generation)return;
+  if(response.status===401){showLogin();return;}
+  if(!response.ok&&response.status!==409)throw Error(data.error||'検査中断');
+  render(data);el('run').disabled=data.run?.status==='running';
+  if(data.run?.status!=='running')driving=false;
+  if(response.status===409){clearTimeout(timer);timer=setTimeout(refresh,4000);}
+  else schedule(data.run);
+ }catch{if(g===generation){driving=false;el('status').textContent='通信が中断しました。保存済み結果を確認してください。';timer=setTimeout(refresh,4000);}}
+ finally{if(g===generation)busy=false;}
+}
 async function start(){
  if(busy)return;
- const g=generation;busy=true;el('run').disabled=true;showScan({status:'running'});el('status').textContent='検査開始中';
- poll();
+ const g=generation;busy=true;driving=true;clearTimeout(timer);el('run').disabled=true;showScan({status:'running'});el('status').textContent='検査開始中';
  try{
   const response=await fetch('/api/run',{method:'POST',headers:{'X-AgoraMind-Run':'1'},cache:'no-store'});
   const data=await response.json();
   if(g!==generation)return;
-  if(response.status===401){showLogin('再ログインしてください');return;}
-  if(response.ok&&data.run)render(data);else el('status').textContent=data.error||'検査開始に失敗しました';
- }catch{if(g===generation)el('status').textContent='通信が中断しました。保存済みの進捗を確認します。';}
- finally{if(g===generation){busy=false;poll();}}
+  if(response.status===401){showLogin();return;}
+  if(response.ok&&data.run){render(data);schedule(data.run);}
+  else{el('status').textContent=data.error||'検査開始に失敗しました';timer=setTimeout(refresh,1500);}
+ }catch{if(g===generation){el('status').textContent='通信が中断しました。保存済みの進捗を確認します。';timer=setTimeout(refresh,1500);}}
+ finally{if(g===generation)busy=false;}
 }
 el('login-form').onsubmit=async event=>{
  event.preventDefault();el('login-button').disabled=true;el('login-error').textContent='認証中…';
