@@ -16,12 +16,14 @@ export async function observe({page,env,prompt,maxCalls=4,fetcher=fetch}) {
       const text=(result.output||[]).filter(x=>x.type==='message').flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text).join('');
       const data=JSON.parse(text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''));
       if(data.blocked) throw new Error('Page unavailable or access restricted');
+      if(!data || typeof data!=='object' || Array.isArray(data)) throw new Error('Invalid AI output');
       return data;
     }
     if(i===maxCalls || calls.length!==1) throw new Error('Computer use action budget reached');
     const call=calls[0];
     if(call.pending_safety_checks?.length) throw new Error('Computer safety check requires review');
-    for(const action of call.actions||[]) {
+    if(!Array.isArray(call.actions) || call.actions.length>4) throw new Error('Invalid action batch');
+    for(const action of call.actions) {
       if(action.type==='screenshot') continue;
       if(action.type!=='scroll' || ![action.x,action.y,action.scroll_y,action.scroll_x].every(Number.isFinite)) throw new Error('Unsupported computer action');
       await page.mouse.move(Math.max(0,Math.min(1439,action.x)),Math.max(0,Math.min(899,action.y)));
