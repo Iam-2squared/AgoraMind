@@ -1,6 +1,6 @@
 import puppeteer from '@cloudflare/puppeteer';
 import {observe} from './computer.mjs';
-import {chooseCandidates,countPosts,rankResults} from './ranking.mjs';
+import {chooseCandidates,countPosts,rankResults,MAX_CANDIDATES, failureReason} from './ranking.mjs';
 const origin='https://finance.yahoo.co.jp';
 export async function discover(env, now, report = async () => {}) {
   const browser=await puppeteer.launch(env.BROWSER);
@@ -19,12 +19,25 @@ export async function discover(env, now, report = async () => {}) {
       const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:20000});
       if(!response || response.status()>=400 || new URL(page.url()).origin!==origin) throw new Error('Source unavailable');
     }
-    await open(origin+'/stocks/ranking/bbs?market=tokyoAll&term=daily');
-    const found=await observe({page,env,prompt:'掲示板投稿数ランキングを画面で確認。見えた銘柄コード・銘柄名・株価（円）を読み取る。最大10銘柄。株価が表示されない場合はnull。JSONのみ: {"rows":[{"code":"文字列","name":"銘柄名","priceJpy":数値またはnull,"priceVerified":画面に実際に株価を確認できた場合だけtrue}]}。スクリーンショットとスクロールのみ。',maxCalls:3});
-    if(!Array.isArray(found.rows)||!found.rows.length) throw new Error('No observed candidates');
-    const candidates=chooseCandidates(found.rows.slice(0,10),5), rows=[];
+    const rankingRows=[], rankingFailures=[];
+    for (let pageNo=1;pageNo<=2;pageNo++) {
+      try {
+        await open(origin+'/stocks/ranking/bbs?market=all&term=daily&page='+pageNo);
+        const found=await observe({page,env,prompt:'掲示板投稿数ランキングを画面で確認。見えた銘柄コード・銘柄名・株価（円）を読み取る。このページの最大50銘柄を、見えた範囲で漏れなく集める。東証銘柄だけを対象とする。株価が表示されない場合はnull。JSONのみ: {"rows":[{"code":"文字列","name":"銘柄名","priceJpy":数値またはnull,"priceVerified":画面に実際に株価を確認できた場合だけtrue}]}。スクリーンショットとスクロールのみ。全行を見終わったら直ちにJSONを返す。',maxCalls:12});
+        if(!Array.isArray(found.rows)||!found.rows.length) throw new Error('No observed candidates');
+        rankingRows.push(...found.rows.slice(0,50));
+      } catch(error) {
+        const reason=failureReason(error);
+        rankingFailures.push({page:pageNo,reason});
+        if(['ACCESS_RESTRICTED','API_AUTH','API_LIMIT','SAFETY_CHECK','SOURCE_UNAVAILABLE'].includes(reason)) break;
+      }
+    }
+    if(!rankingRows.length) throw new Error('No observed candidates');
+    const candidates=chooseCandidates(rankingRows,MAX_CANDIDATES), rows=[];
+    let stopReason=rankingFailures.find(x=>['ACCESS_RESTRICTED','API_AUTH','API_LIMIT','SAFETY_CHECK','SOURCE_UNAVAILABLE'].includes(x.reason))?.reason;
     await report({phase:'boards',completed:0,total:candidates.length,failed:0});
     for(const c of candidates) {
+      if(stopReason) break;
       const url=origin+'/quote/'+c.code+'.T/forum';
       try {
         await open(url);
@@ -33,10 +46,10 @@ export async function discover(env, now, report = async () => {}) {
         const counts=countPosts(result.posts,now);
         if(!counts.inspected) throw new Error('No verifiable posts in time window');
         rows.push({code:c.code,name:c.name,priceJpy:c.priceJpy,url,status:'observed',...counts});
-      } catch {rows.push({code:c.code,name:c.name,priceJpy:c.priceJpy,url,status:'failed'});}
+      } catch(error) {const reason=failureReason(error);rows.push({code:c.code,name:c.name,priceJpy:c.priceJpy,url,status:'failed',reason});if(['ACCESS_RESTRICTED','API_AUTH','API_LIMIT','SAFETY_CHECK','SOURCE_UNAVAILABLE'].includes(reason)) stopReason=reason;}
       await report({phase:'boards',completed:rows.length,total:candidates.length,failed:rows.filter(r=>r.status==='failed').length});
     }
     await report({phase:'saving',completed:rows.length,total:candidates.length,failed:rows.filter(r=>r.status==='failed').length});
-    return {ranked:rankResults(rows),checked:rows.filter(r=>r.status==='observed').length,failed:rows.filter(r=>r.status==='failed').length,candidates:candidates.length,coverage:'sample',asOf:now};
+    return {ranked:rankResults(rows),checked:rows.filter(r=>r.status==='observed').length,failed:rows.filter(r=>r.status==='failed').length,candidates:candidates.length,coverage:'sample',rankingPages:rankingRows.length?2-rankingFailures.length:0,rankingFailures,unattempted:candidates.length-rows.length,stopReason:stopReason||null,failures:rows.filter(r=>r.status==='failed').map(({code,reason})=>({code,reason})),asOf:now};
   } finally {await browser.close();}
 }
