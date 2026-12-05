@@ -1,0 +1,14 @@
+{
+  "name": "agoramind",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@cloudflare/puppeteer": "^1.1.0"
+  }
+}
