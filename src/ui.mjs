@@ -5,11 +5,11 @@ export const HTML = `<!doctype html>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10141b;color:#e9eff8}*{box-sizing:border-box}body{margin:0}main{max-width:720px;margin:auto;padding:32px 18px}h1{font-size:32px;letter-spacing:-1px;margin:0 0 4px}p{color:#a2b2c6;line-height:1.6;font-size:14px}input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #39495c}input{background:#18222e;width:100%;color:inherit}button{cursor:pointer;background:#70d9ee;color:#10202a;font-weight:700;flex:1}button.secondary{background:#1b2a39;color:#d2e1ef}button:disabled{opacity:.45;cursor:default}.actions{display:flex;gap:8px;margin-top:10px}.item{display:flex;gap:12px;align-items:center;background:#18222e;border:1px solid #27374a;margin:8px 0;padding:16px;border-radius:10px;color:inherit;text-decoration:none}.rank{color:#8fa3b8;width:30px}.name{flex:1;overflow-wrap:anywhere}.count{color:#70d9ee;font-size:24px;font-weight:700;white-space:nowrap}.meta{display:block;color:#a2b2c6;font-size:12px;margin-top:4px}h2{font-size:19px;margin-top:28px}#status{min-height:42px}small{color:#a2b2c6}
 .scan{display:grid;justify-items:center;gap:8px;padding:24px 12px 20px;margin-top:16px;border:1px solid #27374a;border-radius:14px;background:#151e29}.scan[hidden]{display:none}.ring{width:144px;height:144px;position:relative;display:grid;place-items:center}.ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:7}.track{stroke:#2c3a4c}.fill{stroke:#70d9ee;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .35s ease}.ring.indeterminate svg{animation:spin 1.4s linear infinite}.ring.indeterminate .fill{stroke-dashoffset:72!important}.ring.done .fill{stroke:#6ddbb0}.ring.warning .fill,.ring.error .fill{stroke:#e4ad6c}.ring-center{font-size:25px;text-align:center;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;z-index:1}.ring-center small{display:block;font-size:11px;font-weight:500;margin-top:6px;color:#a2b2c6}.ring-center .pct{font-size:12px;color:#70d9ee;margin-top:7px}.scan-label{font-size:18px;font-weight:700}.scan-detail{color:#a2b2c6;font-size:13px}.scan-label.done{color:#6ddbb0}@keyframes spin{to{transform:rotate(270deg)}}@media(prefers-reduced-motion:reduce){.ring.indeterminate svg{animation:none}.fill{transition:none}}
 
-[hidden]{display:none!important}
-</style></head><body><main id="dashboard"><h1>AgoraMind</h1><p>スト高・ストップ高・S高・ロケット・🚀 が1件でもある銘柄を探す</p>
+[hidden]{display:none!important}.login{min-height:100dvh;display:grid;place-items:center;padding:24px}.login-card{width:min(100%,390px);padding:32px;border:1px solid #27374a;background:#151e29;border-radius:18px}.login-card form{display:grid;gap:12px;margin-top:24px}.login-card button{width:100%}.login-error{min-height:24px;color:#e4ad6c}.header{display:flex;align-items:center;justify-content:space-between;gap:12px}.header button{flex:none;padding:8px 12px;font-size:13px}
+</style></head><body><section id="login" class="login" hidden><div class="login-card"><h1>AgoraMind</h1><p>ログインコードを入力してください</p><form id="login-form"><label for="code">ログインコード</label><input id="code" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" required><button id="login-button" type="submit">ログイン</button><p id="login-error" class="login-error" role="status"></p></form></div></section><main id="dashboard" hidden><div class="header"><h1>AgoraMind</h1><button id="logout" class="secondary">ログアウト</button></div><p>スト高・ストップ高・S高・ロケット・🚀 が1件でもある銘柄を探す</p>
 <div class="actions"><button id="run">更新</button><button id="view" class="secondary">結果を確認</button></div>
 <section class="scan" id="scan" hidden aria-labelledby="scan-label"><div class="ring" id="ring" role="progressbar" aria-label="検査進捗" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="51"/><circle id="fill" class="fill" cx="60" cy="60" r="51" pathLength="100"/></svg><div class="ring-center" aria-hidden="true"><div id="ring-center"></div><small id="ring-unit"></small><small class="pct" id="ring-percent"></small></div></div><div class="scan-label" id="scan-label" role="status"></div><div class="scan-detail" id="scan-detail"></div></section>
-<p id="status" role="status" aria-live="polite">1日1回（日本時間）。株価100円以下は除外。</p>
+<p id="status" role="status" aria-live="polite">必要な時に手動更新。株価100円以下は除外。</p>
 <h2>該当銘柄一覧</h2><div id="list"></div><small>前営業日15:30以降の掲示板全体のコメント検索結果を確認。検索結果に未掲載の投稿は保証できません。</small></main>
 <script>
 const el=id=>document.getElementById(id);
@@ -50,29 +50,55 @@ function renderStocks(stocks){
  a.append(rank,name,count);list.append(a);
  });
 }
-let timer=null,busy=false;
+let timer=null,busy=false,generation=0;
+function showLogin(message=''){
+ generation++;clearTimeout(timer);busy=false;
+ el('dashboard').hidden=true;el('login').hidden=false;
+ el('code').value='';el('login-error').textContent=message;el('login-button').disabled=false;
+ el('list').replaceChildren();showScan(null);
+}
+function showDashboard(){el('login').hidden=true;el('dashboard').hidden=false;}
 async function refresh(){
+ const g=generation;
  try{
   const response=await fetch('/api/today',{cache:'no-store'});
   const data=await response.json();
+  if(g!==generation)return;
+  if(response.status===401){showLogin();return;}
   if(!response.ok)throw Error(data.error||'接続エラー');
-  render(data);
-  el('run').disabled=!!data.run||busy;
+  showDashboard();render(data);
+  el('run').disabled=data.run?.status==='running'||busy;
   if(data.run?.status==='running'){timer=setTimeout(refresh,2500);}
- }catch{el('status').textContent='状態確認に失敗しました。結果を確認してください。';}
+ }catch{if(g===generation){if(el('dashboard').hidden)showLogin('接続できません。再試行してください。');else el('status').textContent='状態確認に失敗しました。結果を確認してください。';}}
 }
 function poll(){clearTimeout(timer);timer=setTimeout(refresh,800);}
 async function start(){
  if(busy)return;
- busy=true;el('run').disabled=true;showScan({status:'running'});el('status').textContent='検査開始中';
+ const g=generation;busy=true;el('run').disabled=true;showScan({status:'running'});el('status').textContent='検査開始中';
  poll();
  try{
   const response=await fetch('/api/run',{method:'POST',headers:{'X-AgoraMind-Run':'1'},cache:'no-store'});
   const data=await response.json();
+  if(g!==generation)return;
+  if(response.status===401){showLogin('再ログインしてください');return;}
   if(response.ok&&data.run)render(data);else el('status').textContent=data.error||'検査開始に失敗しました';
- }catch{el('status').textContent='通信が中断しました。保存済みの進捗を確認します。';}
- finally{busy=false;poll();}
+ }catch{if(g===generation)el('status').textContent='通信が中断しました。保存済みの進捗を確認します。';}
+ finally{if(g===generation){busy=false;poll();}}
 }
+el('login-form').onsubmit=async event=>{
+ event.preventDefault();el('login-button').disabled=true;el('login-error').textContent='認証中…';
+ try{
+  const response=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json','X-AgoraMind-Run':'1'},body:JSON.stringify({code:el('code').value}),cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok){el('login-error').textContent=data.error||'認証できません';return;}
+  el('code').value='';generation++;await refresh();
+ }catch{el('login-error').textContent='通信に失敗しました';}
+ finally{el('login-button').disabled=false;}
+};
+el('logout').onclick=async()=>{
+ try{const r=await fetch('/api/logout',{method:'POST',headers:{'X-AgoraMind-Run':'1'}});if(!r.ok&&r.status!==401)throw Error('logout');showLogin();}
+ catch{el('status').textContent='ログアウトできませんでした。再試行してください。';}
+};
 el('run').onclick=start;
 el('view').onclick=()=>{clearTimeout(timer);refresh();};
 refresh();
