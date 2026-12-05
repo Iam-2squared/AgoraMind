@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {countPosts,chooseCandidates,rankResults,jstClock} from '../src/ranking.mjs';
+import {countPosts,chooseCandidates,rankResults,jstClock,previousClose,detectPresence,selectMatches} from '../src/ranking.mjs';
 const now='2026-12-05T23:00:00Z';
 test('counts matching posts once, including duplicates and multiple keywords',()=>{
  const p={id:'1',time:'2026-12-05T22:00:00Z',text:'スト高🚀🚀 ストップ高'};
  const r=countPosts([p,p,{...p,id:'2',text:'中立'},{...p,id:'3',text:'スト高'}],now);
- assert.equal(r.inspected,3);assert.equal(r.matched,2);assert.deepEqual(r.counts,{'スト高':2,'ストップ高':1,'🚀':1});
+ assert.equal(r.inspected,3);assert.equal(r.matched,2);assert.deepEqual(r.counts,{'スト高':2,'ストップ高':1,'ロケット':0,'🚀':1});
 });
 test('excludes old, future and invalid timestamps and missing IDs',()=>{
  const p={id:'1',text:'🚀',time:'2026-12-04T22:59:59Z'};
@@ -22,3 +22,21 @@ test('ranks observed matches only and resolves JST date',()=>{
 });
 
 test('candidate limit covers up to 100 unique stocks and excludes low prices', async()=>{const {chooseCandidates, failureReason}=await import('../src/ranking.mjs'); const rows=Array.from({length:110},(_,i)=>({code:String(1000+i),name:'Stock '+i,priceJpy:101,priceVerified:true})); assert.equal(chooseCandidates(rows).length,100); assert.equal(chooseCandidates(rows.map(r=>({...r,priceJpy:100}))).length,0); assert.equal(failureReason(new Error('OpenAI request failed: 429')),'API_LIMIT'); assert.equal(failureReason(new Error('No verifiable posts in time window')),'NO_VERIFIED_POSTS');});
+
+test('previous close respects weekends, JPX holidays and year end',()=>{
+ assert.equal(previousClose('2026-12-06T23:00:00Z'),'2026-12-04T06:30:00.000Z');
+ assert.equal(previousClose('2026-12-05T13:00:00Z'),'2026-12-04T06:30:00.000Z');
+ assert.equal(previousClose('2026-09-23T23:00:00Z'),'2026-09-18T06:30:00.000Z');
+ assert.equal(previousClose('2027-01-03T23:00:00Z'),'2026-12-30T06:30:00.000Z');
+});
+test('presence is binary, validates evidence and never treats incomplete scan as no match',()=>{
+ const start='2026-12-04T06:30:00Z',end='2026-12-06T23:00:00Z';
+ const p={id:'123',time:start,text:'ロケット'};
+ assert.equal(detectPresence({evidence:p},start,end).present,true);
+ assert.throws(()=>detectPresence({evidence:{...p,time:'2026-12-04T06:29:59Z'}},start,end));
+ assert.throws(()=>detectPresence({evidence:{...p,time:'2026-12-07T00:00:00Z'}},start,end));
+ assert.equal(detectPresence({evidence:null,coverageComplete:false},start,end).status,'failed');
+ assert.equal(detectPresence({evidence:null,coverageComplete:true,oldestVisibleAt:'2026-12-04T06:29:59Z'},start,end).present,false);
+ assert.equal(detectPresence({evidence:null,coverageComplete:true,oldestVisibleAt:start},start,end).status,'failed');
+ assert.deepEqual(selectMatches([{code:'2000',status:'observed',present:true},{code:'1000',status:'observed',present:true},{code:'3000',status:'observed',present:false}]).map(x=>x.code),['1000','2000']);
+});
