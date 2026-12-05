@@ -1,0 +1,23 @@
+{
+  "name": "agoramind",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "prebuild": "node scripts/generate-icons.mjs",
+    "pretest": "node scripts/generate-icons.mjs"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@cloudflare/puppeteer": "^1.1.0"
+  },
+  "devDependencies": {
+    "cf": "latest",
+    "vite": "^8.0.0",
+    "@cloudflare/vite-plugin": "rc"
+  }
+}
