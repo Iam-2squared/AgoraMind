@@ -14,7 +14,7 @@ function render(data){
  const run=data.run;
  if(run.status!=='done'){el('status').textContent=run.status==='running'?'分析実行中または中断状態。再実行はできません。':'本日の分析は失敗しました。';return;}
  const r=run.result;el('status').textContent='調査時刻: '+new Date(r.asOf).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+' / 確認 '+r.checked+'銘柄 / 取得失敗 '+r.failed+'銘柄 / 対象 '+r.candidates+'銘柄';
- if(!r.ranked.length){list.textContent='確認した範囲に該当投稿がありません。未取得銘柄は含みません。';return;}
+ if(!r.ranked.length){list.textContent=r.checked===0?'集計可能な銘柄がありません。投稿数0件を意味しません。':'確認した範囲に該当投稿がありません。未取得銘柄は含みません。';return;}
  r.ranked.forEach((s,i)=>{
  const a=document.createElement('a');a.className='item';a.href='https://finance.yahoo.co.jp/quote/'+s.code+'.T/forum';a.target='_blank';a.rel='noopener noreferrer';
  const rank=document.createElement('span');rank.className='rank';rank.textContent=String(i+1).padStart(2,'0');
