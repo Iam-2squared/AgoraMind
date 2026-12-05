@@ -37,7 +37,8 @@ function render(data){
  if(!data.run){el('status').textContent='本日の実行記録はありません';return;}
  const run=data.run;
  if(run.status!=='done'){el('status').textContent=run.status==='running'?'本日の検査は実行中、または中断状態です。':'本日の分析は失敗しました。';return;}
- const r=run.result;el('status').textContent='調査時刻: '+new Date(r.asOf).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+' / 確認 '+r.checked+'銘柄 / 取得失敗 '+r.failed+'銘柄 / 対象 '+r.candidates+'銘柄';
+ const r=run.result;el('status').textContent='調査時刻: '+new Date(r.asOf).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+' / 確認 '+r.checked+'銘柄 / 取得失敗 '+r.failed+'銘柄 / 対象 '+r.candidates+'銘柄'+(r.unattempted?' / 未検査 '+r.unattempted+'銘柄':'')+(r.rankingFailures?.length?' / 候補取得失敗あり':'');
+ if(r.failures?.length||r.rankingFailures?.length){const reasonLabels={ACCESS_RESTRICTED:'アクセス制限',SAFETY_CHECK:'安全確認',API_AUTH:'API認証',API_LIMIT:'API利用制限',API_ERROR:'API応答エラー',SOURCE_UNAVAILABLE:'ページ取得不可',ACTION_LIMIT:'操作上限',NO_VERIFIED_POSTS:'期間内の投稿を確認できない',NO_CANDIDATES:'候補取得不可',TIMEOUT:'時間超過',READ_ERROR:'読み取りエラー',OTHER:'その他'};const counts={};for(const f of [...(r.failures||[]),...(r.rankingFailures||[])])counts[f.reason]=(counts[f.reason]||0)+1;el('status').textContent+=' / 失敗内訳: '+Object.entries(counts).map(([k,v])=>(reasonLabels[k]||'その他')+' '+v+'件').join('、');}
  if(!r.ranked.length){list.textContent=r.checked===0?'集計可能な銘柄がありません。投稿数0件を意味しません。':'確認した範囲に該当投稿がありません。未取得銘柄は含みません。';return;}
  r.ranked.forEach((s,i)=>{
  const a=document.createElement('a');a.className='item';a.href='https://finance.yahoo.co.jp/quote/'+s.code+'.T/forum';a.target='_blank';a.rel='noopener noreferrer';
