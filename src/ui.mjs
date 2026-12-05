@@ -10,7 +10,7 @@ export const HTML = `<!doctype html>
 <div class="actions"><button id="run">更新</button><button id="view" class="secondary">結果を確認</button></div>
 <section class="scan" id="scan" hidden aria-labelledby="scan-label"><div class="ring" id="ring" role="progressbar" aria-label="検査進捗" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="51"/><circle id="fill" class="fill" cx="60" cy="60" r="51" pathLength="100"/></svg><div class="ring-center" aria-hidden="true"><div id="ring-center"></div><small id="ring-unit"></small><small class="pct" id="ring-percent"></small></div></div><div class="scan-label" id="scan-label" role="status"></div><div class="scan-detail" id="scan-detail"></div></section>
 <p id="status" role="status" aria-live="polite">必要な時に手動更新。株価100円以下は除外。</p>
-<h2>該当銘柄一覧</h2><div id="list"></div><small>前営業日15:30以降の掲示板全体のコメント検索結果を確認。検索結果に未掲載の投稿は保証できません。</small></main>
+<h2>該当銘柄一覧</h2><div id="list"></div><section id="pending-section" hidden><h2>発見済み・株価未確認の候補</h2><p>キーワードと投稿日時は確認済み。100円以下や日本株以外の候補が含まれる可能性があります。</p><div id="pending-list"></div></section><small>前営業日15:30以降の掲示板全体のコメント検索結果を確認。検索結果に未掲載の投稿は保証できません。</small></main>
 <script>
 const el=id=>document.getElementById(id);
 
@@ -29,16 +29,28 @@ function showScan(run){
  if(s.percent===null)ring.removeAttribute('aria-valuenow');else ring.setAttribute('aria-valuenow',String(s.percent));
 }
 function render(data){
- const list=el('list');list.replaceChildren();showScan(data.run);
+ const list=el('list');list.replaceChildren();renderPending([]);showScan(data.run);
  if(!data.run){el('status').textContent='本日の実行記録はありません';return;}
  const run=data.run;
- if(run.status!=='done'){const p=run.progress;el('status').textContent=(run.status==='running'?'検索中':'検索が中断しました')+(p?.term?' / 検索語: '+p.term:'')+(p?.found?' / 発見候補 '+p.found+'件':'')+(p?.failures?.length?' / 取得エラー: '+p.failures.map(f=>f.term+' '+(reasonLabel(f.reason))).join('、'):'')+(p?.updatedAt?' / 最終進捗 '+new Date(p.updatedAt).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'}):'');if(p?.ranked?.length)renderStocks(p.ranked);return;}
+ if(run.status!=='done'){const p=run.progress;el('status').textContent=(run.status==='running'?'検索中':'検索が中断しました')+(p?.term?' / 検索語: '+p.term:'')+(p?.found?' / 発見候補 '+p.found+'件':'')+(p?.failures?.length?' / 取得エラー: '+p.failures.map(f=>f.term+' '+(reasonLabel(f.reason))).join('、'):'')+(p?.updatedAt?' / 最終進捗 '+new Date(p.updatedAt).toLocaleTimeString('ja-JP',{timeZone:'Asia/Tokyo'}):'');if(p?.ranked?.length)renderStocks(p.ranked);renderPending(p?.pending||[]);return;}
  const r=run.result; if(r.mode!=='presence'||r.coverage!=='search-index'){el('status').textContent='旧方式の検査結果です。次回更新から前営業日大引け以降の新方式が適用されます。';list.textContent='旧方式の集計結果は非表示です。';return;}el('status').textContent='調査時刻: '+new Date(r.asOf).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+' / 確認 '+r.checked+'候補 / 取得失敗 '+r.failed+'候補 / 対象 '+r.candidates+'候補 / 該当 '+r.ranked.length+'銘柄 / 低位株除外 '+r.excludedLow+'件 / OpenAI API '+r.openaiCalls+'回 / 開始 '+new Date(r.windowStart).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+(r.unattempted?' / 未検査 '+r.unattempted+'候補':'')+(r.rankingFailures?.length?' / 候補取得失敗あり':'')+(r.truncated?.length?' / 検索ページ上限 '+r.truncated.length+'語（部分結果）':'');
- if(r.failures?.length||r.rankingFailures?.length){const reasonLabels={ACCESS_RESTRICTED:'アクセス制限',SAFETY_CHECK:'安全確認',API_AUTH:'API認証',API_LIMIT:'API利用制限',API_ERROR:'API応答エラー',NAV_TIMEOUT:'ページ取得時間超過',SOURCE_UNAVAILABLE:'ページ取得不可',ACTION_LIMIT:'操作上限',SEARCH_LAYOUT:'検索画面の形式未確認',SEARCH_PAGE_LIMIT:'検索ページ上限',QUOTE_UNVERIFIED:'銘柄・株価未確認',TIME_BUDGET:'処理時間上限',SEARCH_ORDER:'検索順序未確認',SEARCH_INCOMPLETE:'検索結果の一部未確認',INCOMPLETE_WINDOW:'期間全体を確認できない',NO_VERIFIED_POSTS:'期間内の投稿を確認できない',NO_CANDIDATES:'候補取得不可',TIMEOUT:'時間超過',READ_ERROR:'読み取りエラー',OTHER:'その他'};const counts={};for(const f of [...(r.failures||[]),...(r.rankingFailures||[])])counts[f.reason]=(counts[f.reason]||0)+1;el('status').textContent+=' / 失敗内訳: '+Object.entries(counts).map(([k,v])=>(reasonLabels[k]||'その他')+' '+v+'件').join('、');}
+ if(r.failures?.length||r.rankingFailures?.length){const reasonLabels={ACCESS_RESTRICTED:'アクセス制限',SAFETY_CHECK:'安全確認',API_AUTH:'API認証',API_LIMIT:'API利用制限',API_ERROR:'API応答エラー',BROWSER_TIMEOUT:'ブラウザ処理時間超過',NAV_TIMEOUT:'ページ取得時間超過',SOURCE_UNAVAILABLE:'ページ取得不可',ACTION_LIMIT:'操作上限',SEARCH_LAYOUT:'検索画面の形式未確認',SEARCH_PAGE_LIMIT:'検索ページ上限',QUOTE_UNVERIFIED:'銘柄・株価未確認',TIME_BUDGET:'処理時間上限',SEARCH_ORDER:'検索順序未確認',SEARCH_INCOMPLETE:'検索結果の一部未確認',INCOMPLETE_WINDOW:'期間全体を確認できない',NO_VERIFIED_POSTS:'期間内の投稿を確認できない',NO_CANDIDATES:'候補取得不可',TIMEOUT:'時間超過',READ_ERROR:'読み取りエラー',OTHER:'その他'};const counts={};for(const f of [...(r.failures||[]),...(r.rankingFailures||[])])counts[f.reason]=(counts[f.reason]||0)+1;el('status').textContent+=' / 失敗内訳: '+Object.entries(counts).map(([k,v])=>(reasonLabels[k]||'その他')+' '+v+'件').join('、');}
+ renderPending(r.pending||[]);
  if(!r.ranked.length){list.textContent=r.rankingFailures?.length||r.truncated?.length||r.failed||r.unattempted?'検索結果を十分に取得できませんでした。該当なしとは判定できません。':'検索結果内に該当する確認済み銘柄はありません。';return;}
  renderStocks(r.ranked);
 }
-function reasonLabel(reason){return ({SEARCH_LAYOUT:'画面形式',SEARCH_ORDER:'投稿順',SEARCH_INCOMPLETE:'ページ欠落',ACCESS_RESTRICTED:'アクセス制限',NAV_TIMEOUT:'時間超過',TIME_BUDGET:'処理時間上限',SOURCE_UNAVAILABLE:'ページ取得不可'})[reason]||reason;}
+function reasonLabel(reason){return ({SEARCH_LAYOUT:'画面形式',SEARCH_ORDER:'投稿順',SEARCH_INCOMPLETE:'ページ欠落',ACCESS_RESTRICTED:'アクセス制限',BROWSER_TIMEOUT:'ブラウザ時間超過',NAV_TIMEOUT:'時間超過',TIME_BUDGET:'処理時間上限',SOURCE_UNAVAILABLE:'ページ取得不可'})[reason]||reason;}
+function renderPending(items){
+ const list=el('pending-list');list.replaceChildren();
+ for(const item of items){
+  let u;try{u=new URL(item.board);}catch{continue;}
+  if(u.origin!=='https://finance.yahoo.co.jp'||!/^\\/cm\\/message\\/[0-9]+\\/[a-zA-Z0-9]+$/.test(u.pathname))continue;
+  const a=document.createElement('a');a.className='item';a.href=u.origin+u.pathname;a.target='_blank';a.rel='noopener noreferrer';
+  const name=document.createElement('span');name.className='name';name.textContent=item.name||'掲示板候補';
+  const m=document.createElement('small');m.className='meta';m.textContent=(item.keywords||[]).join('・')+' / '+new Date(item.evidenceAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+' / 株価未確認';name.append(m);a.append(name);list.append(a);
+ }
+ el('pending-section').hidden=!list.children.length;
+}
 function renderStocks(stocks){
  const list=el('list');const unique=new Map(stocks.map(s=>[s.code,s]));
  [...unique.values()].forEach(s=>{
@@ -55,7 +67,7 @@ function showLogin(message=''){
  generation++;clearTimeout(timer);busy=false;
  el('dashboard').hidden=true;el('login').hidden=false;
  el('code').value='';el('login-error').textContent=message;el('login-button').disabled=false;
- el('list').replaceChildren();showScan(null);
+ el('list').replaceChildren();renderPending([]);showScan(null);
 }
 function showDashboard(){el('login').hidden=true;el('dashboard').hidden=false;}
 async function refresh(){
@@ -68,7 +80,7 @@ async function refresh(){
   if(!response.ok)throw Error(data.error||'接続エラー');
   showDashboard();render(data);
   el('run').disabled=data.run?.status==='running'||busy;
-  if(data.run?.status==='running'){timer=setTimeout(refresh,2500);}
+  if(data.run?.status==='running'){timer=setTimeout(refresh,4000);}
  }catch{if(g===generation){if(el('dashboard').hidden)showLogin('接続できません。再試行してください。');else el('status').textContent='状態確認に失敗しました。結果を確認してください。';}}
 }
 function poll(){clearTimeout(timer);timer=setTimeout(refresh,800);}
