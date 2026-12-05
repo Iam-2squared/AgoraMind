@@ -2,7 +2,7 @@ import puppeteer from '@cloudflare/puppeteer';
 import {observe} from './computer.mjs';
 import {chooseCandidates,countPosts,rankResults} from './ranking.mjs';
 const origin='https://finance.yahoo.co.jp';
-export async function discover(env, now) {
+export async function discover(env, now, report = async () => {}) {
   const browser=await puppeteer.launch(env.BROWSER);
   try {
     const page=await browser.newPage();
@@ -23,6 +23,7 @@ export async function discover(env, now) {
     const found=await observe({page,env,prompt:'掲示板投稿数ランキングを画面で確認。見えた銘柄コード・銘柄名・株価（円）を読み取る。最大10銘柄。株価が表示されない場合はnull。JSONのみ: {"rows":[{"code":"文字列","name":"銘柄名","priceJpy":数値またはnull,"priceVerified":画面に実際に株価を確認できた場合だけtrue}]}。スクリーンショットとスクロールのみ。',maxCalls:3});
     if(!Array.isArray(found.rows)||!found.rows.length) throw new Error('No observed candidates');
     const candidates=chooseCandidates(found.rows.slice(0,10),5), rows=[];
+    await report({phase:'boards',completed:0,total:candidates.length,failed:0});
     for(const c of candidates) {
       const url=origin+'/quote/'+c.code+'.T/forum';
       try {
@@ -33,7 +34,9 @@ export async function discover(env, now) {
         if(!counts.inspected) throw new Error('No verifiable posts in time window');
         rows.push({code:c.code,name:c.name,priceJpy:c.priceJpy,url,status:'observed',...counts});
       } catch {rows.push({code:c.code,name:c.name,priceJpy:c.priceJpy,url,status:'failed'});}
+      await report({phase:'boards',completed:rows.length,total:candidates.length,failed:rows.filter(r=>r.status==='failed').length});
     }
+    await report({phase:'saving',completed:rows.length,total:candidates.length,failed:rows.filter(r=>r.status==='failed').length});
     return {ranked:rankResults(rows),checked:rows.filter(r=>r.status==='observed').length,failed:rows.filter(r=>r.status==='failed').length,candidates:candidates.length,coverage:'sample',asOf:now};
   } finally {await browser.close();}
 }
