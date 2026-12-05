@@ -12,6 +12,7 @@ export default defineConfig({
       BROWSER: bindings.browser(),
       OPENAI_API_KEY: bindings.secret(),
       APP_TOKEN: bindings.secret(),
+      LOGIN_CODE: bindings.secret(),
       OPENAI_MODEL: bindings.text("gpt-6-luna"),
       LIVE_ACCESS_ENABLED: bindings.text("true"),
     },
