@@ -1,6 +1,7 @@
 import {discoverBySearch} from './search-discover.mjs';
 import {jstClock} from './ranking.mjs';
 import {HTML} from './ui.mjs';
+import {checkpointPolicy} from './checkpoints.mjs';
 import {login,logout,checkSession} from './auth.mjs';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export default {async fetch(request,env,ctx){
@@ -45,17 +46,22 @@ export default {async fetch(request,env,ctx){
         const task=(async()=>{
           try{
             send(' ');
+            const shouldSave=checkpointPolicy();
             const report=async progress=>{
-              await env.DB.prepare("UPDATE daily_runs SET result_json=? WHERE day=? AND started_at=? AND status='running'").bind(JSON.stringify({...progress,updatedAt:new Date().toISOString()}),day,now.toISOString()).run();
               if(cancelled)throw Error('CLIENT_DISCONNECTED');
               send(' ');
+              if(!shouldSave(progress))return;
+              try{
+                const saved=await env.DB.prepare("UPDATE daily_runs SET result_json=? WHERE day=? AND started_at=? AND status='running'").bind(JSON.stringify({...progress,updatedAt:new Date().toISOString()}),day,now.toISOString()).run();
+                if(saved.meta.changes!==1)throw Error('STALE_RUN');
+              }catch{throw Error('CHECKPOINT_FAILED');}
             };
             await report({phase:'selecting',completed:0,total:null,failed:0});
             const result=await discoverBySearch(env,now.toISOString(),report);
             await env.DB.prepare("UPDATE daily_runs SET status='done',result_json=? WHERE day=? AND started_at=? AND status='running'").bind(JSON.stringify(result),day,now.toISOString()).run();
             send(JSON.stringify({day,run:{day,startedAt:now.toISOString(),status:'done',result}}));
           }catch{
-            await env.DB.prepare("UPDATE daily_runs SET status='failed' WHERE day=? AND started_at=? AND status='running'").bind(day,now.toISOString()).run();
+            try{await env.DB.prepare("UPDATE daily_runs SET status='failed' WHERE day=? AND started_at=? AND status='running'").bind(day,now.toISOString()).run();}catch{}
             send(JSON.stringify({error:'検査が中断しました。保存済みの進捗を確認してください。'}));
           }finally{if(!cancelled)controller.close();}
         })();
