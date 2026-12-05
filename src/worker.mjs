@@ -1,5 +1,5 @@
 import {stepJob} from './scan-step.mjs';
-import {newJob,progress,result,LEASE_MS,SCAN_MAX_MS,stop} from './scan-state.mjs';
+import {newJob,progress,result,LEASE_MS,jobPaused} from './scan-state.mjs';
 import {jstClock} from './ranking.mjs';
 import {HTML} from './ui.mjs';
 import {pwaAsset} from './pwa.mjs';
@@ -34,21 +34,16 @@ export default {async fetch(request,env,ctx){
       if(!row)return null;
       const saved=row.result_json?JSON.parse(row.result_json):null;
       const {job,...visible}=saved||{};
-      return {day:row.day,startedAt:row.started_at,status:row.status,progress:row.status!=='done'?visible:null,result:row.status==='done'?visible:null};
+      const paused=row.status==='running'&&jobPaused(job,saved?.updatedAt);
+      return {day:row.day,startedAt:row.started_at,status:paused?'paused':row.status,progress:row.status!=='done'?visible:null,result:row.status==='done'?visible:null};
     };
     let row=await latest();
     if(row?.status==='running'){
       const saved=JSON.parse(row.result_json||'{}'),job=saved.job;
       const clock=now.getTime();
-      const expired=job?.version===2
-        ? clock>(job.lease||Date.parse(saved.updatedAt)+LEASE_MS) || clock-Date.parse(job.end)>SCAN_MAX_MS+LEASE_MS
-        : clock-Date.parse(row.started_at)>10*60*1000;
-      if(expired){
-        if(job?.version===2){
-          stop(job,'SCAN_INTERRUPTED');
-          const final=JSON.stringify(result(job));
-          await env.DB.prepare("UPDATE daily_runs SET status='done',result_json=? WHERE day=? AND started_at=? AND status='running' AND result_json IS ?").bind(final,row.day,row.started_at,row.result_json).run();
-        }else await env.DB.prepare("UPDATE daily_runs SET status='failed' WHERE day=? AND started_at=? AND status='running' AND result_json IS ?").bind(row.day,row.started_at,row.result_json).run();
+      // Legacy scans cannot supply unique post IDs. Keep their saved candidates, not fabricated counts.
+      if(job?.version!==3&&clock-Date.parse(row.started_at)>10*60*1000){
+        await env.DB.prepare("UPDATE daily_runs SET status='failed' WHERE day=? AND started_at=? AND status='running' AND result_json IS ?").bind(row.day,row.started_at,row.result_json).run();
         row=await latest();
       }
     }
@@ -65,7 +60,11 @@ export default {async fetch(request,env,ctx){
     // The browser page issues one short request at a time for the same manual scan.
     if(row?.status!=='running')return renew(json({day,run:asRun(row)}));
     const saved=JSON.parse(row.result_json||'{}'),job=saved.job;
-    if(job?.version!==2||job.lease)return renew(json({day,run:asRun(row)},409));
+    if(job?.version!==3)return renew(json({day,run:asRun(row)},409));
+    const paused=jobPaused(job,saved.updatedAt);
+    if(paused&&request.headers.get('X-AgoraMind-Resume')!=='1')return renew(json({day,run:asRun(row)},409));
+    if(job.lease&&!paused)return renew(json({day,run:asRun(row)},409));
+    if(paused){job.lease=null;job.session=null;}
     // CAS prevents two tabs from advancing the same cursor.
     job.lease=Date.now()+LEASE_MS;
     const locked=JSON.stringify({...saved,job});

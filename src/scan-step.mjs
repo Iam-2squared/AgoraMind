@@ -12,7 +12,7 @@ async function readSearch(page){
        const validPost=post&&post.origin===location.origin&&/^\d+$/.test(new URL(post.href).searchParams.get('comment')||'');
        const time=node.querySelector('.postDate')?.textContent.trim();
        const body=[...node.querySelectorAll('.hideDetail .detail p')].map(p=>p.textContent).join('\n');
-       return {board:validPost?board?.href:null,name:board?.textContent.trim().slice(0,120),time,body};
+       return {postId:validPost?new URL(post.href).searchParams.get('comment'):null,board:validPost?board?.href:null,name:board?.textContent.trim().slice(0,120),time,body};
       });
       const range=text.match(/([\d,]+)\s*件中\s*([\d,]+)\s*件\s*[-－–〜～]\s*([\d,]+)\s*件を表示/);
       const num=x=>Number(x.replaceAll(',',''));
@@ -31,7 +31,9 @@ async function readQuote(page){
 }
 const reason=e=>['ACCESS_RESTRICTED','BROWSER_TIMEOUT','SOURCE_UNAVAILABLE','TIME_BUDGET'].includes(e?.message)?e.message:e?.name==='TimeoutError'?'NAV_TIMEOUT':'BROWSER_ERROR';
 export async function stepJob(env,j){
- if(Date.now()-Date.parse(j.end)>=SCAN_MAX_MS){stop(j,'TIME_BUDGET');return j;}
+ const stepStart=Date.now();
+ const overBudget=()=>j.activeMs+Date.now()-stepStart>=SCAN_MAX_MS;
+ if(overBudget()){stop(j,'TIME_BUDGET');return j;}
  if(j.phase==='boards'&&j.cursor>=j.hits.length){j.phase='done';return j;}
  let browser,page;
  try{
@@ -48,7 +50,7 @@ export async function stepJob(env,j){
    }catch{return req.abort();}
   });
   for(let n=0;n<BATCH_PAGES&&j.phase!=='done';n++){
-   if(Date.now()-Date.parse(j.end)>=SCAN_MAX_MS){stop(j,'TIME_BUDGET');break;}
+   if(overBudget()){stop(j,'TIME_BUDGET');break;}
    if(j.phase==='boards'&&j.cursor>=j.hits.length){j.phase='done';break;}
    const url=j.phase==='search'?j.url:safeBoard(j.hits[j.cursor].board);
    if(!url||new URL(url).origin!==ORIGIN){stop(j,'SOURCE_UNAVAILABLE');break;}
@@ -58,6 +60,7 @@ export async function stepJob(env,j){
    if(r.status()>=400)throw Error('SOURCE_UNAVAILABLE');
    if(/アクセス制限|アクセスが集中|CAPTCHA|認証が必要|Access Denied|Just a moment/i.test(await bounded(()=>page.title())))throw Error('ACCESS_RESTRICTED');
    if(j.phase==='search')acceptSearch(j,await readSearch(page));else acceptQuote(j,await readQuote(page));
+   if(Date.now()-stepStart>10000)break;
   }
   if(j.phase==='boards'&&j.cursor>=j.hits.length)j.phase='done';
  }catch(e){stop(j,reason(e));}
@@ -67,5 +70,6 @@ export async function stepJob(env,j){
    else{try{if(page)await bounded(()=>page.close(),5000);await bounded(()=>browser.disconnect(),5000);}catch{stop(j,'BROWSER_ERROR');try{await bounded(()=>browser.close(),5000);}catch{}j.session=null;}}
   }
  }
+ j.activeMs+=Date.now()-stepStart;
  return j;
 }

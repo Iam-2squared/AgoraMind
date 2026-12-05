@@ -54,7 +54,7 @@ export async function discoverBySearch(env,now,report=async()=>{}){
        const validPost=post&&post.origin===location.origin&&/^\d+$/.test(new URL(post.href).searchParams.get('comment')||'');
        const time=node.querySelector('.postDate')?.textContent.trim();
        const body=[...node.querySelectorAll('.hideDetail .detail p')].map(p=>p.textContent).join('\n');
-       return {board:validPost?board?.href:null,name:board?.textContent.trim().slice(0,120),time,body};
+       return {postId:validPost?new URL(post.href).searchParams.get('comment'):null,board:validPost?board?.href:null,name:board?.textContent.trim().slice(0,120),time,body};
       });
       const range=text.match(/([\d,]+)\s*件中\s*([\d,]+)\s*件\s*[-－–〜～]\s*([\d,]+)\s*件を表示/);
       const num=x=>Number(x.replaceAll(',',''));

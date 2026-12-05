@@ -4,10 +4,12 @@ import {matchCard,jstPostTime,quoteHeader,searchUrl,safeNext,SEARCH_TERMS,window
 const start='2026-12-04T06:30:00Z',end='2026-12-06T23:00:00Z';
 const board='https://finance.yahoo.co.jp/cm/message/1835700/abcdef123';
 test('exact literal match, previous close inclusive, and no AI calls required',()=>{
- const c={board,time:'2026/12/4 15:30',body:'ｓ高🚀'};
+ const c={board,postId:'123',time:'2026/12/4 15:30',body:'ｓ高🚀'};
  assert.deepEqual(matchCard(c,start,end).hit.keywords,['S高','🚀']);
  assert.equal(matchCard({...c,time:'2026/12/4 15:29'},start,end).hit,null);
  assert.equal(matchCard({...c,body:'上がる'},start,end).hit,null);
+ assert.equal(matchCard({...c,body:'ロケット'},start,end).hit,null);
+ assert.equal(matchCard({...c,postId:null},start,end).valid,false);
  assert.equal(matchCard({...c,time:'2026/12/7 8:01'},start,end).hit,null);
  assert.equal(matchCard({...c,board:'https://example.com/cm/message/1835700/abc'},start,end).valid,false);
  assert.equal(jstPostTime('2026/2/30 10:00'),null);
@@ -21,7 +23,7 @@ test('verify only same stock quote link and valid price',()=>{
 });
 test('pagination cannot follow unrelated search or external URL',()=>{
  const u=searchUrl('🚀');
- assert.equal(SEARCH_TERMS.length,8);
+ assert.equal(SEARCH_TERMS.length,4);
  assert.equal(safeNext(u+'&page=2','🚀',u),u+'&page=2');
  assert.equal(safeNext(u,'🚀',u),null);
  assert.equal(safeNext(searchUrl('S高'),'🚀',u),null);

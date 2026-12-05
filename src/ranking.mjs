@@ -1,5 +1,5 @@
 import { screenCandidates } from './screening.mjs';
-export const KEYWORDS = ['スト高','ストップ高','S高','ロケット','🚀'];
+export const KEYWORDS = ['スト高','ストップ高','S高','🚀'];
 export function jstClock(now = new Date()) {
   const shifted = new Date(now.getTime()+9*3600000).toISOString();
   return {day: shifted.slice(0,10), hour: Number(shifted.slice(11,13))};

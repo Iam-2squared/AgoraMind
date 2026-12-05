@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {newJob,acceptSearch,acceptQuote,progress,result,stop,BATCH_PAGES,MAX_PAGES} from '../src/scan-state.mjs';
+import {newJob,acceptSearch,acceptQuote,progress,result,stop,BATCH_PAGES,MAX_PAGES,jobPaused} from '../src/scan-state.mjs';
 import {SEARCH_TERMS} from '../src/search-core.mjs';
 import {HTML} from '../src/ui.mjs';
 const now='2026-12-05T14:35:00.000Z';
-const card=(n,time='2026/12/5 22:00')=>({board:'https://finance.yahoo.co.jp/cm/message/100'+(1000+n)+'/'+(1000+n),time,body:'スト高🚀',name:'候補'+n});
+const card=(n,time='2026/12/5 22:00')=>({postId:String(n+1),board:'https://finance.yahoo.co.jp/cm/message/100'+(1000+n)+'/'+(1000+n),time,body:'スト高🚀',name:'候補'+n});
 const page=(j,n,time)=>({valid:true,latest:true,cards:[card(n,time)],range:{first:j.lastIndex+1,last:j.lastIndex+1,total:1000},next:j.url.includes('&page=')?j.url.replace(/&page=\d+/,'&page='+(j.page+2)):j.url+'&page='+(j.page+2)});
 test('resumable search survives more than forty pages and serializes its cursor',()=>{
  let j=newJob(now);
@@ -13,7 +13,7 @@ test('resumable search survives more than forty pages and serializes its cursor'
   j=JSON.parse(JSON.stringify(j));
  }
  assert.equal(j.phase,'boards');assert.equal(j.pages,64);
- assert.equal(j.hits.length,64);assert.equal(j.truncated.length,8);
+ assert.equal(j.hits.length,64);assert.equal(j.truncated.length,SEARCH_TERMS.length);
  assert.equal(progress(j).pending.length,64);
  for(let i=0;i<64;i++){
   const code=String(1000+i);
@@ -33,4 +33,21 @@ test('out of order pages retain positive evidence and do not stop on older posts
 });
 test('the UI advances existing manual jobs in small requests',()=>{
  assert.match(HTML,/\/api\/step/);assert.match(HTML,/pending-section/);assert.doesNotThrow(()=>new Function(HTML.match(/<script>([\s\S]*?)<\/script>/)[1]));
+});
+
+test('deduplicates posts across search terms and ranks by actual matching post count',()=>{
+ const j=newJob(now),a=card(1),b={...a,postId:'99',body:'S高🚀'},c=card(2);
+ const apply=(cards)=>acceptSearch(j,{valid:true,latest:true,cards,range:{first:1,last:cards.length,total:cards.length},next:null});
+ apply([a,b,c]);apply([a,b]);apply([b]);apply([a]);
+ assert.equal(j.hits.length,2);assert.equal(j.hits[0].matched,2);
+ assert.deepEqual(j.hits[0].keywords,['スト高','🚀','S高']);
+ assert.equal(progress(j).pending[0].matched,2);assert.equal(progress(j).pending[0].postIds,undefined);
+ for(const code of ['1001','1002'])acceptQuote(j,{name:'株式会社【'+code+'】',links:['https://finance.yahoo.co.jp/quote/'+code+'.T'],price:'300'});
+ assert.deepEqual(result(j).ranked.map(r=>r.matched),[2,1]);assert.equal(result(j).ranked[0].postKeys,undefined);
+});
+test('stale mobile scan pauses without dropping its cursor or evidence',()=>{
+ const j=newJob(now);acceptSearch(j,page(j,0));const saved=JSON.stringify(j),ts=Date.parse(now);
+ assert.equal(jobPaused(j,now,ts+1000),false);assert.equal(jobPaused(j,now,ts+61000),true);
+ assert.equal(JSON.stringify(j),saved);
+ j.lease=ts+180000;assert.equal(jobPaused(j,now,ts+100000),false);assert.equal(jobPaused(j,now,ts+180001),true);
 });

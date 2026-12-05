@@ -1,5 +1,5 @@
 import {KEYWORDS, validCode, previousClose} from './ranking.mjs';
-export const SEARCH_TERMS=['スト高','ストップ高','S高','Ｓ高','s高','ｓ高','ロケット','🚀'];
+export const SEARCH_TERMS=['スト高','ストップ高','S高','🚀'];
 export const ORIGIN='https://finance.yahoo.co.jp';
 export function searchUrl(term){return ORIGIN+'/cm/search?'+new URLSearchParams({query:term,type:'comment'});}
 export function safeBoard(url){
@@ -16,11 +16,11 @@ export function jstPostTime(value){
  return new Date(t).toISOString();
 }
 export function matchCard(card,start,end){
- const board=safeBoard(card?.board),time=jstPostTime(card?.time);
- if(!board||!time||typeof card?.body!=='string'||!card.body.trim())return {valid:false};
+ const board=safeBoard(card?.board),time=jstPostTime(card?.time),postId=String(card?.postId||'');
+ if(!board||!time||!/^\d+$/.test(postId)||typeof card?.body!=='string'||!card.body.trim())return {valid:false};
  const keywords=KEYWORDS.filter(k=>card.body.normalize('NFKC').toUpperCase().includes(k));
  const inWindow=Date.parse(time)>=Date.parse(start)&&Date.parse(time)<=Date.parse(end);
- return {valid:true,time,hit:inWindow&&keywords.length>0?{board,keywords,evidenceAt:time}:null};
+ return {valid:true,time,hit:inWindow&&keywords.length>0?{board,postId,keywords,evidenceAt:time}:null};
 }
 export function quoteHeader(header){
  const name=String(header?.name||'').trim();

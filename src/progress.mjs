@@ -1,5 +1,6 @@
 export function scanDisplay(run) {
   if (!run) return {label:'検査待機中',detail:'',percent:null,mode:'idle'};
+  if (run.status==='paused') return {label:'一時停止中',detail:'再開ボタンで保存位置から続けられます',percent:null,mode:'warning'};
   if (run.status==='running') {
     const p=run.progress;
     if(!p || p.phase==='selecting' || !Number.isInteger(p.total) || p.total<0) return {label:'銘柄確認中',detail:'対象銘柄を確認しています',percent:null,mode:'running'};
@@ -19,7 +20,7 @@ export function scanDisplay(run) {
 }
 
 export function scanCount(run) {
-  if (run?.status==='running') {
+  if (run?.status==='running'||run?.status==='paused') {
     const p=run.progress;
     if (!p || p.phase==='selecting' || !Number.isInteger(p.total) || p.total<0) return {count:'0 / —',unit:'銘柄 · 対象確定中'};
     const completed=Math.max(0,Math.min(p.total,Number(p.completed)||0));

@@ -1,8 +1,8 @@
 import {SEARCH_TERMS,searchUrl,safeNext,matchCard,quoteHeader,windowFor,ORIGIN} from './search-core.mjs';
-export const MAX_PAGES=8, BATCH_PAGES=3, SCAN_MAX_MS=8*60*1000, LEASE_MS=90000;
+export const MAX_PAGES=16, BATCH_PAGES=3, SCAN_MAX_MS=8*60*1000, LEASE_MS=180000, PAUSE_MS=60000;
 export function newJob(now){
  const {start,end}=windowFor(now);
- return {version:2,start,end,phase:'search',term:0,url:searchUrl(SEARCH_TERMS[0]),page:0,pages:0,lastIndex:0,lastTime:null,ordered:true,hits:[],rows:[],cursor:0,failures:[],truncated:[],stopReason:null,session:null,lease:null};
+ return {version:3,start,end,activeMs:0,phase:'search',term:0,url:searchUrl(SEARCH_TERMS[0]),page:0,pages:0,lastIndex:0,lastTime:null,ordered:true,hits:[],rows:[],cursor:0,failures:[],truncated:[],stopReason:null,session:null,lease:null};
 }
 export function finishTerm(j,reason=null){
  if(reason)j.failures.push({term:SEARCH_TERMS[j.term],reason});
@@ -25,7 +25,10 @@ export function acceptSearch(j,data){
   if(t<Date.parse(j.start))old=true;
   if(m.hit){
    const p=hitMap.get(m.hit.board);
-   if(!p||m.hit.evidenceAt>p.evidenceAt)hitMap.set(m.hit.board,{...m.hit,name:String(card.name||'').slice(0,120)});
+   const postIds=[...new Set([...(p?.postIds||[]),m.hit.postId])];
+   const keywords=[...new Set([...(p?.keywords||[]),...m.hit.keywords])];
+   const evidenceAt=p?.evidenceAt>m.hit.evidenceAt?p.evidenceAt:m.hit.evidenceAt;
+   hitMap.set(m.hit.board,{board:m.hit.board,name:String(card.name||p?.name||'').slice(0,120),postIds,matched:postIds.length,keywords,evidenceAt});
   }
  }
  j.hits=[...hitMap.values()];j.lastTime=Number.isFinite(prior)?prior:null;j.ordered=ordered;
@@ -45,26 +48,32 @@ export function acceptQuote(j,h){
  const q=quoteHeader(h);
  if(!q)j.rows.push({status:'failed',reason:'QUOTE_UNVERIFIED'});
  else if(q.priceJpy<=100)j.rows.push({status:'excluded'});
- else j.rows.push({status:'observed',present:true,...q,url:ORIGIN+'/quote/'+q.code+'.T/forum',keywords:hit.keywords,evidenceAt:hit.evidenceAt});
+ else j.rows.push({status:'observed',present:true,...q,url:ORIGIN+'/quote/'+q.code+'.T/forum',keywords:hit.keywords,evidenceAt:hit.evidenceAt,postKeys:hit.postIds.map(id=>hit.board+'?comment='+id),matched:hit.matched});
  j.cursor++;
  if(j.cursor>=j.hits.length)j.phase='done';
 }
 export function ranked(j){
  const by=new Map();
  for(const row of j.rows.filter(r=>r.status==='observed')){
-  const r={...row,keywords:[...row.keywords]},p=by.get(r.code);
-  if(!p)by.set(r.code,r);else{p.keywords=[...new Set([...p.keywords,...r.keywords])];if(r.evidenceAt>p.evidenceAt)p.evidenceAt=r.evidenceAt;}
+  const r={...row,keywords:[...row.keywords],postKeys:[...row.postKeys]},p=by.get(r.code);
+  if(!p)by.set(r.code,r);else{p.keywords=[...new Set([...p.keywords,...r.keywords])];if(r.evidenceAt>p.evidenceAt)p.evidenceAt=r.evidenceAt;p.postKeys=[...new Set([...p.postKeys,...r.postKeys])];p.matched=p.postKeys.length;}
  }
- return [...by.values()].sort((a,b)=>a.code.localeCompare(b.code));
+ return [...by.values()].map(({postKeys,...r})=>r).sort((a,b)=>b.matched-a.matched||a.code.localeCompare(b.code));
+}
+function pending(j){return j.hits.slice(j.cursor).map(({postIds,...r})=>r).sort((a,b)=>b.matched-a.matched||a.board.localeCompare(b.board));}
+export function jobPaused(j,updatedAt,now=Date.now()){
+ if(j?.version!==3)return false;
+ if(j.lease)return now>j.lease;
+ return now-Date.parse(updatedAt)>PAUSE_MS;
 }
 export function progress(j){
- const base={version:2,phase:j.phase==='search'?'search':'boards',scanType:'search-index',pages:j.pages,found:j.hits.length,limited:j.truncated.length,ranked:ranked(j),pending:j.hits.slice(j.cursor),updatedAt:new Date().toISOString()};
+ const base={version:3,phase:j.phase==='search'?'search':'boards',scanType:'search-index',pages:j.pages,found:j.hits.length,limited:j.truncated.length,ranked:ranked(j),pending:pending(j),updatedAt:new Date().toISOString()};
  if(j.phase==='search')return {...base,completed:j.term,total:SEARCH_TERMS.length,failed:j.failures.length,term:SEARCH_TERMS[j.term],failures:j.failures};
  return {...base,completed:j.cursor,total:j.hits.length,failed:j.rows.filter(r=>r.status==='failed').length,searchFailures:j.failures.length};
 }
 export function result(j){
  const failed=j.rows.filter(r=>r.status==='failed').length;
- return {mode:'presence',coverage:'search-index',windowStart:j.start,asOf:j.end,ranked:ranked(j),candidates:j.hits.length,checked:j.rows.length-failed,failed,unattempted:j.hits.length-j.cursor,excludedLow:j.rows.filter(r=>r.status==='excluded').length,excludedOther:0,searchTerms:SEARCH_TERMS.length,searchCompleted:j.term,searchPages:j.pages,rankingFailures:j.failures,truncated:j.truncated,failures:j.rows.filter(r=>r.status==='failed'),pending:j.hits.slice(j.cursor),stopReason:j.stopReason,openaiCalls:0};
+ return {mode:'count',coverage:'search-index',windowStart:j.start,asOf:j.end,ranked:ranked(j),candidates:j.hits.length,checked:j.rows.length-failed,failed,unattempted:j.hits.length-j.cursor,excludedLow:j.rows.filter(r=>r.status==='excluded').length,excludedOther:0,searchTerms:SEARCH_TERMS.length,searchCompleted:j.term,searchPages:j.pages,rankingFailures:j.failures,truncated:j.truncated,failures:j.rows.filter(r=>r.status==='failed'),pending:pending(j),stopReason:j.stopReason,openaiCalls:0};
 }
 export function stop(j,reason){
  j.stopReason=reason;

@@ -5,7 +5,7 @@ const now='2026-12-05T23:00:00Z';
 test('counts matching posts once, including duplicates and multiple keywords',()=>{
  const p={id:'1',time:'2026-12-05T22:00:00Z',text:'スト高🚀🚀 ストップ高'};
  const r=countPosts([p,p,{...p,id:'2',text:'中立'},{...p,id:'3',text:'スト高'}],now);
- assert.equal(r.inspected,3);assert.equal(r.matched,2);assert.deepEqual(r.counts,{'スト高':2,'ストップ高':1,'S高':0,'ロケット':0,'🚀':1});
+ assert.equal(r.inspected,3);assert.equal(r.matched,2);assert.deepEqual(r.counts,{'スト高':2,'ストップ高':1,'S高':0,'🚀':1});
 });
 test('excludes old, future and invalid timestamps and missing IDs',()=>{
  const p={id:'1',text:'🚀',time:'2026-12-04T22:59:59Z'};
@@ -31,7 +31,7 @@ test('previous close respects weekends, JPX holidays and year end',()=>{
 });
 test('presence is binary, validates evidence and never treats incomplete scan as no match',()=>{
  const start='2026-12-04T06:30:00Z',end='2026-12-06T23:00:00Z';
- const p={id:'123',time:start,text:'ロケット'};
+ const p={id:'123',time:start,text:'S高'};
  assert.equal(detectPresence({evidence:p},start,end).present,true);
  assert.throws(()=>detectPresence({evidence:{...p,time:'2026-12-04T06:29:59Z'}},start,end));
  assert.throws(()=>detectPresence({evidence:{...p,time:'2026-12-07T00:00:00Z'}},start,end));
