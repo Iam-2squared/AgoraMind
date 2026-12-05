@@ -1,4 +1,4 @@
-import {discover} from './discover.mjs';
+import {discoverBySearch} from './search-discover.mjs';
 import {jstClock} from './ranking.mjs';
 import {HTML} from './ui.mjs';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -23,13 +23,13 @@ export default {async fetch(request,env){
       return json({day,run:row?{day:row.day,startedAt:row.started_at,status:row.status,progress:row.status==='running'&&row.result_json?JSON.parse(row.result_json):null,result:row.status==='done'&&row.result_json?JSON.parse(row.result_json):null}:null});
     }
     if(url.pathname!=='/api/run'||request.method!=='POST') return json({error:'Method not allowed'},405);
-    if(env.LIVE_ACCESS_ENABLED!=='true'||!env.OPENAI_API_KEY||!env.BROWSER) return json({error:'実データ接続が未設定です'},503);
+    if(env.LIVE_ACCESS_ENABLED!=='true'||!env.BROWSER) return json({error:'実データ接続が未設定です'},503);
     const insert=await env.DB.prepare("INSERT OR IGNORE INTO daily_runs(day,started_at,status) VALUES(?,?,'running')").bind(day,now.toISOString()).run();
     if(insert.meta.changes!==1) return json({error:'本日は既に実行済みです'},409);
     try{
       const report=async progress=>{await env.DB.prepare("UPDATE daily_runs SET result_json=? WHERE day=? AND status='running'").bind(JSON.stringify(progress),day).run();};
       await report({phase:'selecting',completed:0,total:null,failed:0});
-      const result=await discover(env,now.toISOString(),report);
+      const result=await discoverBySearch(env,now.toISOString(),report);
       await env.DB.prepare("UPDATE daily_runs SET status='done',result_json=? WHERE day=?").bind(JSON.stringify(result),day).run();
       return json({day,run:{day,startedAt:now.toISOString(),status:'done',result}});
     }catch{
