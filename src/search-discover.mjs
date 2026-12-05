@@ -99,7 +99,7 @@ export async function discoverBySearch(env,now,report=async()=>{}){
    await report({phase:'search',completed:completedSearches,total:SEARCH_TERMS.length,failed:failures.length});
   }
   const candidates=[...hits.values()];
-  await report({phase:'boards',completed:0,total:candidates.length,failed:0});
+  await report({phase:'boards',scanType:'search-index',completed:0,total:candidates.length,failed:0});
   for(const hit of candidates){
    if(stopReason)break;
    try{
@@ -111,7 +111,7 @@ export async function discoverBySearch(env,now,report=async()=>{}){
      const cut=text.indexOf('このスレッドにコメントする');
      return {name:heading?.innerText||'',links:[...document.querySelectorAll('a[href]')].map(a=>a.href).filter(u=>/\/quote\/[0-9][0-9A-Z]{3}\.T(?:$|[?#])/.test(u)),text:cut>=0?text.slice(0,cut):text.slice(0,1800)};
     });
-    if(!h.links.length){excludedOther++;rows.push({status:'excluded'});}
+    if(!h.links.length){throw Error('QUOTE_UNVERIFIED');}
     else{
      const q=quoteHeader(h);
      if(!q)throw Error('QUOTE_UNVERIFIED');
@@ -119,7 +119,7 @@ export async function discoverBySearch(env,now,report=async()=>{}){
      else rows.push({status:'observed',present:true,...q,url:ORIGIN+'/quote/'+q.code+'.T/forum',keywords:hit.keywords,evidenceAt:hit.evidenceAt});
     }
    }catch(e){const reason=safeReason(e);rows.push({status:'failed',reason});if(blocked(e))stopReason=reason;}
-   await report({phase:'boards',completed:rows.length,total:candidates.length,failed:rows.filter(r=>r.status==='failed').length});
+   await report({phase:'boards',scanType:'search-index',completed:rows.length,total:candidates.length,failed:rows.filter(r=>r.status==='failed').length});
   }
   const distinct=new Map();
   for(const r of rows.filter(r=>r.status==='observed')){
@@ -129,7 +129,7 @@ export async function discoverBySearch(env,now,report=async()=>{}){
   }
   const ranked=[...distinct.values()].sort((a,b)=>a.code.localeCompare(b.code));
   const failed=rows.filter(r=>r.status==='failed').length;
-  await report({phase:'saving',completed:rows.length,total:candidates.length,failed});
+  await report({phase:'saving',scanType:'search-index',completed:rows.length,total:candidates.length,failed});
   return {mode:'presence',coverage:'search-index',windowStart:start,asOf:now,ranked,candidates:candidates.length,checked:rows.length-failed,failed,unattempted:candidates.length-rows.length,excludedLow,excludedOther,searchTerms:SEARCH_TERMS.length,searchCompleted:completedSearches,searchPages:pages,rankingFailures:failures,failures:rows.filter(r=>r.status==='failed').map(r=>({reason:r.reason})),stopReason,openaiCalls:0};
  }finally{await browser.close();}
 }
