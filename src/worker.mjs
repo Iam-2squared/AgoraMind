@@ -20,7 +20,7 @@ export default {async fetch(request,env){
   try{
     if(url.pathname==='/api/today' && request.method==='GET'){
       const row=await env.DB.prepare('SELECT day,started_at,status,result_json FROM daily_runs WHERE day=?').bind(day).first();
-      return json({day,run:row?{day:row.day,startedAt:row.started_at,status:row.status,result:row.result_json?JSON.parse(row.result_json):null}:null});
+      return json({day,run:row?{day:row.day,startedAt:row.started_at,status:row.status,progress:row.status==='running'&&row.result_json?JSON.parse(row.result_json):null,result:row.status==='done'&&row.result_json?JSON.parse(row.result_json):null}:null});
     }
     if(url.pathname!=='/api/run'||request.method!=='POST') return json({error:'Method not allowed'},405);
     if(hour>=9) return json({error:'分析開始は日本時間の午前9時前に限定しています'},409);
@@ -28,7 +28,9 @@ export default {async fetch(request,env){
     const insert=await env.DB.prepare("INSERT OR IGNORE INTO daily_runs(day,started_at,status) VALUES(?,?,'running')").bind(day,now.toISOString()).run();
     if(insert.meta.changes!==1) return json({error:'本日は既に実行済みです'},409);
     try{
-      const result=await discover(env,now.toISOString());
+      const report=async progress=>{await env.DB.prepare("UPDATE daily_runs SET result_json=? WHERE day=? AND status='running'").bind(JSON.stringify(progress),day).run();};
+      await report({phase:'selecting',completed:0,total:null,failed:0});
+      const result=await discover(env,now.toISOString(),report);
       await env.DB.prepare("UPDATE daily_runs SET status='done',result_json=? WHERE day=?").bind(JSON.stringify(result),day).run();
       return json({day,run:{day,startedAt:now.toISOString(),status:'done',result}});
     }catch{
