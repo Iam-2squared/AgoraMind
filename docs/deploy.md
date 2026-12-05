@@ -11,3 +11,5 @@ Use Cloudflare Workers, D1, Browser Run. Do not use Vercel. No cron trigger.
 - Keyword-first path uses the official comment search UI, exact body and time validation, and only matched board quote headers. No stock-count cap; eight pages per query and eight-minute run budget. Search index results are not proof of full-market coverage. Verify actual page layout, emoji results and pagination in one authorized run before claiming completion. OpenAI calls: zero on this path.
 - The streaming response remains active during manual scanning. D1 stores progress after each page; interrupted runs do not retry automatically. Stale runs are marked failed after ten minutes.
 - No stored post bodies, no automatic trading or monitoring; D1 contains only aggregate results and status. OpenAI API retention is separate from app storage.
+
+- Deploy only after the LOGIN_CODE secret is present in the production Worker. Do not expose its value in build logs.
