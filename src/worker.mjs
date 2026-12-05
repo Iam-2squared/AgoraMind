@@ -2,11 +2,13 @@ import {stepJob} from './scan-step.mjs';
 import {newJob,progress,result,LEASE_MS,SCAN_MAX_MS,stop} from './scan-state.mjs';
 import {jstClock} from './ranking.mjs';
 import {HTML} from './ui.mjs';
+import {pwaAsset} from './pwa.mjs';
 import {login,logout,checkSession} from './auth.mjs';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export default {async fetch(request,env,ctx){
   const url=new URL(request.url);
-  if(url.pathname==='/' && request.method==='GET') return new Response(HTML,{headers:{'Content-Type':'text/html;charset=UTF-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
+  if(request.method==='GET'){const asset=pwaAsset(url.pathname);if(asset)return asset;}
+  if(url.pathname==='/' && request.method==='GET') return new Response(HTML,{headers:{'Content-Type':'text/html;charset=UTF-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
   if(!['/api/today','/api/run','/api/step','/api/login','/api/logout'].includes(url.pathname)) return json({error:'Not found'},404);
   if(!env.DB) return json({error:'D1 not configured'},503);
   const now=new Date(), {day}=jstClock(now);

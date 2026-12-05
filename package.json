@@ -5,7 +5,9 @@
   "scripts": {
     "test": "node --test",
     "build": "cf build",
-    "deploy": "cf deploy"
+    "deploy": "cf deploy",
+    "prebuild": "node scripts/generate-icons.mjs",
+    "pretest": "node scripts/generate-icons.mjs"
   },
   "engines": {
     "node": ">=22.18.0"

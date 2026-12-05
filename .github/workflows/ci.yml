@@ -12,6 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node scripts/generate-icons.mjs
       - run: node --test
       - run: npm install --no-audit --no-fund
       - run: node --check src/worker.mjs && node --check src/discover.mjs
