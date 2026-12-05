@@ -23,3 +23,11 @@ test('page contains update button and accessible circular progress and valid scr
  const script=HTML.match(/<script>([\s\S]*?)<\/script>/)[1];
  assert.doesNotThrow(()=>new Function(script));
 });
+test('login is shown first, dashboard hidden until server authentication succeeds',()=>{
+ assert.match(HTML,/id="login"/);
+ assert.match(HTML,/id="dashboard" hidden/);
+ assert.match(HTML,/id="login-form"/);
+ assert.match(HTML,/sessionToken=key/);
+ assert.match(HTML,/id="logout"/);
+ assert.ok(!HTML.includes('午前9時前に1日1回'));
+});
