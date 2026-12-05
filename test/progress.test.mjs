@@ -23,11 +23,13 @@ test('page contains update button and accessible circular progress and valid scr
  const script=HTML.match(/<script>([\s\S]*?)<\/script>/)[1];
  assert.doesNotThrow(()=>new Function(script));
 });
-test('dashboard opens immediately without login and update is same-origin',()=>{
- assert.match(HTML,/id="dashboard">/);
- assert.doesNotMatch(HTML,/id="login"|id="login-form"|id="logout"|sessionToken/);
+test('PIN login screen and dashboard stay hidden until session is checked',()=>{
+ assert.match(HTML,/id="dashboard" hidden/);
+ assert.match(HTML,/id="login-form"/);
+ assert.match(HTML,/id="logout"/);
+ assert.match(HTML,/\/api\/login/);
  assert.match(HTML,/X-AgoraMind-Run/);
- assert.match(HTML,/refresh\(\);/);
+ assert.doesNotMatch(HTML,/localStorage|sessionStorage/);
 });
 
 test('ring shows actual stock counts, including unknown totals and failed attempts',()=>{
