@@ -60,7 +60,7 @@ export function progress(j){
 }
 export function result(j){
  const matches=ranked(j);
- return {mode:'count',coverage:'search-index',searchOnly:true,windowStart:j.start,asOf:j.end,ranked:matches,candidates:matches.length,checked:matches.length,failed:0,unattempted:0,excludedLow:0,excludedOther:0,searchTerms:SEARCH_TERMS.length,searchCompleted:j.term,searchPages:j.pages,rankingFailures:j.failures,truncated:j.truncated,failures:[],pending:[],stopReason:j.stopReason,openaiCalls:0};
+ return {mode:'count',coverage:'search-index',searchOnly:true,windowStart:j.start,asOf:j.end,ranked:matches,candidates:matches.length,checked:matches.length,failed:0,unattempted:0,excludedLow:0,excludedOther:0,searchTerms:SEARCH_TERMS.length,searchCompleted:j.term,searchPages:j.pages,rankingFailures:j.failures,truncated:j.truncated,failures:[],pending:[],stopReason:j.stopReason,retryAt:j.retryAt||null,openaiCalls:0};
 }
 export function stop(j,reason){
  j.stopReason=reason;

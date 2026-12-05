@@ -12,6 +12,8 @@ export function scanDisplay(run) {
   if(run.status==='done' && run.result) {
     const r=run.result;
     if(r.searchOnly){
+      if(r.stopReason==='BROWSER_DAILY_LIMIT')return {label:'本日のブラウザ利用枠に到達',detail:'次回利用可能時刻: '+new Date(r.retryAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}),percent:null,mode:'warning'};
+      if(r.stopReason==='BROWSER_RATE_LIMIT')return {label:'ブラウザ利用制限',detail:'Cloudflareの一時的な制限。連続更新は避けてください',percent:null,mode:'warning'};
       const partial=r.stopReason||r.rankingFailures?.length||r.truncated?.length||r.searchCompleted!==r.searchTerms;
       if(partial)return {label:r.ranked.length?'検索終了（一部取得）':'検索結果未確認',detail:'該当 '+r.ranked.length+'件・取得範囲のみ',percent:null,mode:'warning'};
       return {label:'検索完了',detail:'該当 '+r.ranked.length+'件',percent:100,mode:'done'};

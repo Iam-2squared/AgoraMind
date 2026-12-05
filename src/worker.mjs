@@ -58,6 +58,8 @@ export default {async fetch(request,env,ctx){
     if(request.method!=='POST'||!['/api/run','/api/step'].includes(url.pathname))return json({error:'Method not allowed'},405);
     if(env.LIVE_ACCESS_ENABLED!=='true'||!env.BROWSER)return json({error:'実データ接続が未設定です'},503);
     if(url.pathname==='/api/run'){
+      const previous=row?.result_json?JSON.parse(row.result_json):null;
+      if(previous?.stopReason==='BROWSER_DAILY_LIMIT'&&Date.parse(previous.retryAt)>now.getTime())return renew(json({day,run:asRun(row),error:'ブラウザの本日利用枠を使い切りました'},429));
       const job=newJob(now.toISOString());
       const initial=JSON.stringify({...progress(job),job});
       const insert=await env.DB.prepare("INSERT INTO daily_runs(day,started_at,status,result_json) SELECT ?,?,'running',? WHERE NOT EXISTS (SELECT 1 FROM daily_runs WHERE status='running' OR started_at>?) ON CONFLICT(day) DO UPDATE SET started_at=excluded.started_at,status='running',result_json=excluded.result_json").bind(day,now.toISOString(),initial,new Date(now.getTime()-60000).toISOString()).run();

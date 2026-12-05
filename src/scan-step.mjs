@@ -1,5 +1,6 @@
 import puppeteer from '@cloudflare/puppeteer';
 import {bounded} from './checkpoints.mjs';
+import {browserFailure} from './browser-errors.mjs';
 import {ORIGIN} from './search-core.mjs';
 import {BATCH_PAGES,SCAN_MAX_MS,acceptSearch,stop} from './scan-state.mjs';
 async function readSearch(page){
@@ -21,7 +22,6 @@ async function readSearch(page){
       return {cards,next:next?.href||null,latest,valid:/コメント検索結果/.test(title),zero:/検索結果がありません|該当する(?:コメント|投稿)がありません|0件中|0件の検索結果/.test(text),range:range?{total:num(range[1]),first:num(range[2]),last:num(range[3])}:null};
      }));
 }
-const reason=e=>['ACCESS_RESTRICTED','BROWSER_TIMEOUT','SOURCE_UNAVAILABLE','TIME_BUDGET'].includes(e?.message)?e.message:e?.name==='TimeoutError'?'NAV_TIMEOUT':'BROWSER_ERROR';
 export async function stepJob(env,j){
  const stepStart=Date.now();
  const overBudget=()=>j.activeMs+Date.now()-stepStart>=SCAN_MAX_MS;
@@ -29,10 +29,11 @@ export async function stepJob(env,j){
  if(j.phase==='boards'){j.phase='done';return j;}
  if(j.phase==='done')return j;
  if(overBudget()){stop(j,'TIME_BUDGET');return j;}
- let browser,page;
+ let browser,page,stage='acquire';
  try{
   browser=await bounded(()=>j.session?puppeteer.connect(env.BROWSER,j.session):puppeteer.launch(env.BROWSER));
   j.session=browser.sessionId();
+  stage='setup';
   page=await bounded(()=>browser.newPage());
   await bounded(()=>page.setViewport({width:1440,height:900,deviceScaleFactor:1}));
   await bounded(()=>page.setRequestInterception(true));
@@ -47,15 +48,17 @@ export async function stepJob(env,j){
    if(overBudget()){stop(j,'TIME_BUDGET');break;}
    const url=j.url;
    if(!url||new URL(url).origin!==ORIGIN){stop(j,'SOURCE_UNAVAILABLE');break;}
+   stage='navigate';
    const r=await bounded(()=>page.goto(url,{waitUntil:'domcontentloaded',timeout:18000}));
    if(!r)throw Error('SOURCE_UNAVAILABLE');
    if([401,403,429].includes(r.status())||new URL(page.url()).origin!==ORIGIN)throw Error('ACCESS_RESTRICTED');
    if(r.status()>=400)throw Error('SOURCE_UNAVAILABLE');
    if(/アクセス制限|アクセスが集中|CAPTCHA|認証が必要|Access Denied|Just a moment/i.test(await bounded(()=>page.title())))throw Error('ACCESS_RESTRICTED');
+   stage='read';
    acceptSearch(j,await readSearch(page));
    if(Date.now()-stepStart>10000)break;
   }
- }catch(e){stop(j,reason(e));}
+ }catch(e){const failure=browserFailure(e,stage);j.retryAt=failure.retryAt||null;stop(j,failure.reason);}
  finally{
   if(browser){
    if(j.phase==='done'){try{await bounded(()=>browser.close(),5000);}catch{}j.session=null;}
