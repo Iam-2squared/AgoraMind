@@ -44,7 +44,7 @@ export async function discover(env, now, report = async () => {}) {
       const url=origin+'/quote/'+c.code+'.T/forum';
       try {
         await open(url);
-        const result=await observe({page,env,maxCalls:8,prompt:'対象銘柄コード '+c.code+' の掲示板を確認。検査期間は '+start+' から '+now+' まで（画面の日時は日本時間）。新着順の投稿本文に「スト高」「ストップ高」「ロケット」「🚀」のいずれかが1件でも含まれれば、その場でスクロールを終了し、実際に見えた投稿番号・本文・ISO日時（+09:00）をJSON {"evidence":{"id":"投稿番号","time":"ISO日時","text":"該当語を含む実際の本文"}} として返す。件数を数えない。引用や画面の他の文字は除外。該当なしの場合は、期間全体を新着順に確認し、開始時刻より古い投稿まで到達したことを確認できた場合に限り {"evidence":null,"coverageComplete":true,"oldestVisibleAt":"実際に見えた最古投稿のISO日時"}。途中までしか見えない場合は {"evidence":null,"coverageComplete":false}。日時や本文を推測しない。対象不一致、アクセス制限、ログイン、CAPTCHAは {"blocked":true}。最大8操作ラウンド。JSONのみ。'});
+        const result=await observe({page,env,maxCalls:8,prompt:'対象銘柄コード '+c.code+' の掲示板を確認。検査期間は '+start+' から '+now+' まで（画面の日時は日本時間）。新着順の投稿本文に「スト高」「ストップ高」「S高」（Ｓ高・s高も含む）「ロケット」「🚀」のいずれかが1件でも含まれれば、その場でスクロールを終了し、実際に見えた投稿番号・本文・ISO日時（+09:00）をJSON {"evidence":{"id":"投稿番号","time":"ISO日時","text":"該当語を含む実際の本文"}} として返す。件数を数えない。引用や画面の他の文字は除外。該当なしの場合は、期間全体を新着順に確認し、開始時刻より古い投稿まで到達したことを確認できた場合に限り {"evidence":null,"coverageComplete":true,"oldestVisibleAt":"実際に見えた最古投稿のISO日時"}。途中までしか見えない場合は {"evidence":null,"coverageComplete":false}。日時や本文を推測しない。対象不一致、アクセス制限、ログイン、CAPTCHAは {"blocked":true}。最大8操作ラウンド。JSONのみ。'});
         const presence=detectPresence(result,start,now);
         rows.push({code:c.code,name:c.name,priceJpy:c.priceJpy,url,...presence});
       } catch(error) {const reason=failureReason(error);rows.push({code:c.code,name:c.name,priceJpy:c.priceJpy,url,status:'failed',reason});if(['ACCESS_RESTRICTED','API_AUTH','API_LIMIT','SAFETY_CHECK','SOURCE_UNAVAILABLE'].includes(reason)) stopReason=reason;}
