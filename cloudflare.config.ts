@@ -13,7 +13,7 @@ export default defineConfig({
       OPENAI_API_KEY: bindings.secret(),
       APP_TOKEN: bindings.secret(),
       OPENAI_MODEL: bindings.text("gpt-6-luna"),
-      LIVE_ACCESS_ENABLED: bindings.text("false"),
+      LIVE_ACCESS_ENABLED: bindings.text("true"),
     },
   },
 });
