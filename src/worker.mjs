@@ -16,14 +16,13 @@ export default {async fetch(request,env){
   if(!['/api/today','/api/run'].includes(url.pathname)) return json({error:'Not found'},404);
   if(!(await authorized(request,env))) return json({error:'認証が必要です'},401);
   if(!env.DB) return json({error:'D1 not configured'},503);
-  const now=new Date(), {day,hour}=jstClock(now);
+  const now=new Date(), {day}=jstClock(now);
   try{
     if(url.pathname==='/api/today' && request.method==='GET'){
       const row=await env.DB.prepare('SELECT day,started_at,status,result_json FROM daily_runs WHERE day=?').bind(day).first();
       return json({day,run:row?{day:row.day,startedAt:row.started_at,status:row.status,progress:row.status==='running'&&row.result_json?JSON.parse(row.result_json):null,result:row.status==='done'&&row.result_json?JSON.parse(row.result_json):null}:null});
     }
     if(url.pathname!=='/api/run'||request.method!=='POST') return json({error:'Method not allowed'},405);
-    if(hour>=9) return json({error:'分析開始は日本時間の午前9時前に限定しています'},409);
     if(env.LIVE_ACCESS_ENABLED!=='true'||!env.OPENAI_API_KEY||!env.BROWSER) return json({error:'実データ接続が未設定です'},503);
     const insert=await env.DB.prepare("INSERT OR IGNORE INTO daily_runs(day,started_at,status) VALUES(?,?,'running')").bind(day,now.toISOString()).run();
     if(insert.meta.changes!==1) return json({error:'本日は既に実行済みです'},409);
